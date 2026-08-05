@@ -1,0 +1,134 @@
+From 4604e7fb9670dfad8220bdf610fa4686c3b7d201 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:37:25 +0000
+Subject: [PATCH 09/11] usb: gadget: survive the AM335x ROM's RNDIS handoff on
+ libretouch
+
+When the SPL is loaded over USB, the ROM has already run an RNDIS gadget
+of its own on the same controller, and the host is still holding the
+device it enumerated.  U-Boot's gadget then comes up into a session the
+host has not finished retiring, and the result is a connect that never
+completes: the SPL TFTPs nothing and the board sits there until it is
+power-cycled.
+
+Three things, all keyed on TARGET_AM335X_LIBRETOUCH because none of them
+belongs in a driver that other boards share:
+
+  - the peripheral probe powers the PHY down and back up, so the gadget
+    starts from a known state rather than the ROM's;
+  - udc_bind_to_driver() stays detached for a second after bind, which
+    is long enough for the host to retire the old device, and then gives
+    the pull-up 10 ms to be noticed before anything polls the wrapper;
+  - usb_eth_start() re-toggles the pull-up and retries instead of giving
+    up the first time the host does not answer -- five attempts of two
+    seconds each, which in practice succeeds on the second.
+
+Ctrl-C still aborts immediately.  cdc_connect_timeout is honoured as
+before on every other board.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/usb/gadget/ether.c        | 24 ++++++++++++++++++++++--
+ drivers/usb/gadget/udc/udc-core.c | 13 +++++++++++++
+ drivers/usb/musb-new/ti-musb.c    |  5 +++++
+ 3 files changed, 40 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/usb/gadget/ether.c b/drivers/usb/gadget/ether.c
+index 7973927e8a7..b3bab25e8ab 100644
+--- a/drivers/usb/gadget/ether.c
++++ b/drivers/usb/gadget/ether.c
+@@ -11,6 +11,7 @@
+ #include <env.h>
+ #include <log.h>
+ #include <part.h>
++#include <linux/delay.h>
+ #include <linux/errno.h>
+ #include <linux/netdevice.h>
+ #include <linux/printk.h>
+@@ -2267,6 +2268,9 @@ static int usb_eth_start(struct udevice *udev)
+ 	struct usb_gadget *gadget;
+ 	unsigned long ts;
+ 	unsigned long timeout = USB_CONNECT_TIMEOUT;
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	unsigned int connect_attempt = 0;
++#endif
+ 
+ 	dev->network_started = 0;
+ 
+@@ -2278,10 +2282,26 @@ static int usb_eth_start(struct udevice *udev)
+ 
+ 	if (env_get("cdc_connect_timeout"))
+ 		timeout = dectoul(env_get("cdc_connect_timeout"), NULL) * CONFIG_SYS_HZ;
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	timeout = 2 * CONFIG_SYS_HZ;
++retry_connect:
++	connect_attempt++;
++#endif
+ 	ts = get_timer(0);
+ 	while (!dev->network_started) {
+-		/* Handle control-c and timeouts */
+-		if (ctrlc() || (get_timer(ts) > timeout)) {
++		if (ctrlc())
++			goto fail;
++
++		if (get_timer(ts) > timeout) {
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++			if (connect_attempt < 5) {
++				usb_gadget_disconnect(gadget);
++				mdelay(250);
++				usb_gadget_connect(gadget);
++				mdelay(10);
++				goto retry_connect;
++			}
++#endif
+ 			pr_err("The remote end did not respond in time.");
+ 			goto fail;
+ 		}
+diff --git a/drivers/usb/gadget/udc/udc-core.c b/drivers/usb/gadget/udc/udc-core.c
+index 6bb419ae2ab..45dbca5b167 100644
+--- a/drivers/usb/gadget/udc/udc-core.c
++++ b/drivers/usb/gadget/udc/udc-core.c
+@@ -21,6 +21,7 @@
+ #include <linux/dma-mapping.h>
+ #include <dm.h>
+ #include <dm/device-internal.h>
++#include <linux/delay.h>
+ #include <linux/usb/ch9.h>
+ #include <linux/usb/gadget.h>
+ 
+@@ -308,7 +309,19 @@ static int udc_bind_to_driver(struct usb_udc *udc, struct usb_gadget_driver *dri
+ 		driver->unbind(udc->gadget);
+ 		goto err1;
+ 	}
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	/*
++	 * Keep the fully initialized controller detached while the host retires
++	 * the AM335x ROM RNDIS device.  Connect only after musb_gadget_start()
++	 * has established the new POWER, interrupt, and session state.
++	 */
++	mdelay(1000);
++#endif
+ 	usb_gadget_connect(udc->gadget);
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	/* Let the host observe the pull-up before polling wrapper status. */
++	mdelay(10);
++#endif
+ 
+ 	return 0;
+ err1:
+diff --git a/drivers/usb/musb-new/ti-musb.c b/drivers/usb/musb-new/ti-musb.c
+index fcd55bdd972..c700c2d3779 100644
+--- a/drivers/usb/musb-new/ti-musb.c
++++ b/drivers/usb/musb-new/ti-musb.c
+@@ -252,6 +252,11 @@ static int ti_musb_peripheral_probe(struct udevice *dev)
+ 
+ 	/* Static AM33xx SPL platform data does not set the controller role. */
+ 	plat->plat.mode = MUSB_PERIPHERAL;
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	/* Reset PHY state inherited from the AM335x ROM RNDIS gadget. */
++	ti_musb_set_phy_power(dev, 0);
++	mdelay(1);
++#endif
+ 	priv->periph = musb_init_controller(&plat->plat,
+ 					    NULL,
+ 					    plat->base);

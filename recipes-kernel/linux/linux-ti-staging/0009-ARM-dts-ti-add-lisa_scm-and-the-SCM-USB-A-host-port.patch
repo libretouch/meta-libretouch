@@ -1,0 +1,398 @@
+From c228bc83ee57b71625a646541f4b0fbac63f661d Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 31 Jul 2026 21:28:25 +0000
+Subject: [PATCH] ARM: dts: ti: add lisa_scm and the SCM USB-A host port
+
+Add lisa-scm.dts, the first board device tree for the SCM module family: a
+bring-up tree carrying the USB port roles, the four status LEDs and names for
+every GPIO the board uses.  Keypad, display and audio are left out; the pins
+they sit on are recorded at the end of the file, but the key layout, the panel
+geometry and an SCM ASoC machine driver all still have to come from hardware.
+
+SCM has two USB ports on two controllers, not one muxed port on one as SM2
+does: usb1 is a plain host port -- the USB-A socket a stick goes into -- while
+usb0 is the micro-B service port.  libretouch-common.dtsi disables usb1 for
+SM2's sake, so scm-common.dtsi has to turn it back on; without that no SCM
+board can find a root filesystem on a stick, scm-common.dts included.  lisa
+runs its service port as a gadget, unlike the other SCM products, which run it
+as OTG through an external mux.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/ti/omap/Makefile        |   1 +
+ arch/arm/boot/dts/ti/omap/lisa-scm.dts    | 296 ++++++++++++++++++++++
+ arch/arm/boot/dts/ti/omap/scm-common.dtsi |  32 +++
+ 3 files changed, 329 insertions(+)
+ create mode 100644 arch/arm/boot/dts/ti/omap/lisa-scm.dts
+
+diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
+index 1f8b1704e748..ea74d7a9bd0b 100644
+--- a/arch/arm/boot/dts/ti/omap/Makefile
++++ b/arch/arm/boot/dts/ti/omap/Makefile
+@@ -129,6 +129,7 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+ 	am335x-osd3358-sm-red.dtb \
+ 	spotty-sm2.dtb \
+ 	common-sm2.dtb \
++	lisa-scm.dtb \
+ 	common-scm.dtb
+ dtb-$(CONFIG_SOC_AM43XX) += \
+ 	am43x-epos-evm.dtb \
+diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+new file mode 100644
+index 000000000000..b3a0d3aa423e
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+@@ -0,0 +1,296 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/dts-v1/;
++
++/*
++ * Bose SoundTouch adapter, SCM module (lisa_scm).
++ *
++ * SoC, DRAM, NAND and the UART3 console come from libretouch-common.dtsi; the
++ * SCM module's own pinmux, the SPI0 codec/airplay bus, the SPI1 display bus,
++ * the tps65910 PMIC and the USB-A host port come from scm-common.dtsi (shared
++ * with every other SCM board).  Only lisa's own wiring is below.
++ *
++ * This is a bring-up tree.  It carries the parts of the board that are known
++ * from the module family and from lisa's own configuration -- the USB port
++ * roles, the status LEDs, and names for every GPIO the board uses -- and
++ * deliberately stops there.  The peripherals that are still open are listed at
++ * the end of this file together with the pins they sit on, so that adding one
++ * is a matter of confirming it on hardware rather than of finding it again.
++ */
++#include "libretouch-common.dtsi"
++#include "scm-common.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Bose SoundTouch adapter (lisa_scm)";
++	compatible = "libretouch,scm", "libretouch,lisa_scm", "ti,am33xx";
++
++	pwm_white: pwm-white {
++		compatible = "ti,omap-dmtimer-pwm";
++		#pwm-cells = <3>;
++		ti,timers = <&timer5>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&timer5_pins>;
++	};
++
++	pwm_amber: pwm-amber {
++		compatible = "ti,omap-dmtimer-pwm";
++		#pwm-cells = <3>;
++		ti,timers = <&timer6>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&timer6_pins>;
++	};
++
++	/*
++	 * Four status LEDs.  White and amber are dimmable, each off its own
++	 * dmtimer; green and red are plain on/off GPIOs.  The two timers take
++	 * the MDC and MDIO balls, which is only possible because this board has
++	 * no ethernet -- see the note at the end of the file.
++	 */
++	led-controller {
++		compatible = "pwm-leds";
++
++		uledw {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_WHITE>;
++			pwms = <&pwm_white 0 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++
++		uledy {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_AMBER>;
++			pwms = <&pwm_amber 0 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++	};
++
++	gpio-led-controller {
++		compatible = "gpio-leds";
++		pinctrl-names = "default";
++		pinctrl-0 = <&led_pins>;
++
++		uledg {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_GREEN>;
++			gpios = <&gpio1 19 GPIO_ACTIVE_HIGH>; /* uledg, GPIO 51 */
++			default-state = "off";
++		};
++
++		uledr {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_RED>;
++			gpios = <&gpio1 30 GPIO_ACTIVE_HIGH>; /* uledr, GPIO 62 */
++			default-state = "off";
++		};
++	};
++};
++
++&am33xx_pinmux {
++
++	led_pins: led-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN1, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio1_30, uledr */
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A3, PIN_OUTPUT_PULLDOWN, MUX_MODE7)   /* gpio1_19, uledg */
++		>;
++	};
++
++	timer5_pins: timer5-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_OUTPUT_PULLDOWN, MUX_MODE1) /* uledw */
++		>;
++	};
++
++	timer6_pins: timer6-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_OUTPUT_PULLDOWN, MUX_MODE1) /* uledy */
++		>;
++	};
++};
++
++/*
++ * The micro-B service port is a peripheral-only port on this board.  The other
++ * SCM products (spotty, mojo, taigan) run the same port as OTG through an
++ * external mux, and the mux's two signals -- "microbdet" and "microbsel" -- are
++ * wired on lisa too, but lisa's own configuration drives the controller as a
++ * gadget and never switches them.  Kept that way here: a USB stick belongs in
++ * the USB-A socket, which is a separate controller (usb1, enabled by
++ * scm-common.dtsi), and leaving usb0 a gadget is what makes the RNDIS netboot
++ * and USB-serial paths available over the service port.
++ */
++&usb0 {
++	dr_mode = "peripheral";
++};
++
++&gpio0 {
++	gpio-line-names =
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"psm_disable", /* 8, gpio0_8 */
++		"air_nreq", /* 9, gpio0_9 */
++		"btle_reset", /* 10, gpio0_10 */
++		"",
++		"",
++		"",
++		"dm870pwr", /* 14, gpio0_14 */
++		"",
++		"",
++		"strobe2", /* 17, gpio0_17 */
++		"",
++		"",
++		"strobe1", /* 20, gpio0_20 */
++		"pmic_int", /* 21, gpio0_21 */
++		"switchin0", /* 22, gpio0_22 */
++		"switchin1", /* 23, gpio0_23 */
++		"",
++		"",
++		"switchin2", /* 26, gpio0_26 */
++		"dcpresent", /* 27, gpio0_27 */
++		"strobe0", /* 28, gpio0_28 */
++		"strobe3", /* 29, gpio0_29 */
++		"",
++		"";
++};
++
++&gpio1 {
++	gpio-line-names =
++		"", /* 32, gpio1_0 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"microbdet", /* 48, gpio1_16 */
++		"mute_out", /* 49, gpio1_17 */
++		"",
++		"uledg", /* 51, gpio1_19 */
++		"",
++		"",
++		"",
++		"ampstby", /* 55, gpio1_23 */
++		"ampfault", /* 56, gpio1_24 */
++		"",
++		"",
++		"oled_d_c", /* 59, gpio1_27 */
++		"",
++		"",
++		"uledr", /* 62, gpio1_30 */
++		"";
++};
++
++&gpio2 {
++	gpio-line-names =
++		"", /* 64, gpio2_0 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"oled_reset", /* 82, gpio2_18 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"oled_ce", /* 88, gpio2_24 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++&gpio3 {
++	gpio-line-names =
++		"", /* 96, gpio3_0 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"microbsel", /* 103, gpio3_7 */
++		"charge_enable", /* 104, gpio3_8 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"adc_reset", /* 112, gpio3_16 */
++		"",
++		"dsp_reset", /* 114, gpio3_18 */
++		"dac_reset", /* 115, gpio3_19 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++/*
++ * Still to be described, with what is already known about each:
++ *
++ *   Keypad.  A GPIO matrix: strobes on gpio0_28, gpio0_20, gpio0_17 and
++ *   gpio0_29, switchins on gpio0_22, gpio0_23 and gpio0_26 (all named above,
++ *   so gpioget/gpioset reach them today).  The wiring is a property of the SCM
++ *   module and is the same on every SCM board; which key sits where is not,
++ *   and lisa's key layout has to be recorded from the hardware before a
++ *   linux,keymap can be written down.
++ *
++ *   Display.  On spi1, chip select bit-banged on gpio2_24 rather than the
++ *   controller's native CS, reset on gpio2_18, D/C on gpio1_27, panel supply
++ *   from the PMIC's vdd3 regulator.  The panel's geometry -- resolution and
++ *   COM offset, which ssd130x needs and cannot probe -- is still unknown.
++ *
++ *   Audio.  The AIC3256 codec is on spi0 cs1 with its reset on gpio3_18 and
++ *   the converters' resets on gpio3_16 (ADC) and gpio3_19 (DAC); mute_out is
++ *   gpio1_17, the amplifier's standby and fault lines gpio1_23 and gpio1_24.
++ *   Playback additionally needs an ASoC machine driver for SCM -- the SM2 one
++ *   does not fit -- and the codec's coefficient set for this product.
++ *
++ *   No ethernet.  Unlike spotty, this board has no PHY: the MDC and MDIO balls
++ *   drive the two dimmable LEDs above, so mac_sw and davinci_mdio_sw stay off
++ *   (they are disabled by default in am33xx.dtsi and nothing here enables
++ *   them).
++ */
+diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+index 352a2bf9231f..32e236ae196e 100644
+--- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+@@ -11,6 +11,13 @@
+  * WiFi: all three MMC controllers are disabled and the radio talks over
+  * the SPI0 "airplay" device instead.
+  *
++ * SCM also differs from SM2 in having two USB ports on two controllers rather
++ * than one muxed port on one: usb1 is a plain host port (the USB-A socket),
++ * enabled here for every SCM board, while usb0 is the micro-B service port
++ * whose role is the board's business and is left to the board .dts.  On SM2
++ * both roles share usb0, which is why libretouch-common.dtsi disables usb1 and
++ * this file has to turn it back on.
++ *
+  * The two module families do not share pin offsets even for identically-named
+  * signals: UART3 console, SPI0/1 and McASP route to different balls on the
+  * AM3358, so the pin register values here are specific to SCM and are not
+@@ -56,6 +63,18 @@ AM33XX_PADCONF(AM335X_PIN_USB0_DRVVBUS, PIN_INPUT_PULLDOWN, MUX_MODE7)
+ 		>;
+ 	};
+ 
++	usb1_pins_default: usb1-pins-default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB1_DRVVBUS, PIN_OUTPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	usb1_pins_sleep: usb1-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB1_DRVVBUS, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
+ 	/*
+ 	 * NAND's default-state pins (nandflash_pins_s0) turned out identical
+ 	 * to SM2's once SM2 also muxed GPMC_WPN, so that group now lives in
+@@ -175,6 +194,19 @@ AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
+ 	};
+ };
+ 
++/*
++ * The USB-A socket, on its own controller.  This is the port a USB stick goes
++ * into, so every boot path that mounts a root filesystem from one depends on
++ * this node -- including the appended-DTB scm-common.dts, which has no board
++ * .dts to add it.  Host-only: there is no ID pin and no mux on this port.
++ */
++&usb1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb1_pins_default>;
++	dr_mode = "host";
++	status = "okay";
++};
++
+ &spi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&spi0_pins>;

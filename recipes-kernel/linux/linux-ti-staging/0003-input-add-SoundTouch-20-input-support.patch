@@ -1,0 +1,678 @@
+From ca574d6a983916ef0805862f016f0bac70887e69 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Thu, 30 Jul 2026 22:21:49 +0000
+Subject: [PATCH] input: add SoundTouch 20 input support
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/input/keyboard/matrix_keypad.c |   7 -
+ drivers/input/misc/Kconfig             |  13 +
+ drivers/input/misc/Makefile            |   1 +
+ drivers/input/misc/libretouch-ir.c     | 590 +++++++++++++++++++++++++
+ 4 files changed, 604 insertions(+), 7 deletions(-)
+ create mode 100644 drivers/input/misc/libretouch-ir.c
+
+diff --git a/drivers/input/keyboard/matrix_keypad.c b/drivers/input/keyboard/matrix_keypad.c
+index 3c38bae576ed..45cd847f20d3 100644
+--- a/drivers/input/keyboard/matrix_keypad.c
++++ b/drivers/input/keyboard/matrix_keypad.c
+@@ -289,8 +289,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+ 	keypad->num_row_gpios = nrow;
+ 	keypad->num_col_gpios = ncol;
+ 
+-	active_low = device_property_read_bool(&pdev->dev, "gpio-activelow");
+-
+ 	/* initialize strobe lines as outputs, activated */
+ 	for (i = 0; i < keypad->num_col_gpios; i++) {
+ 		keypad->col_gpios[i] = devm_gpiod_get_index(&pdev->dev, "col",
+@@ -305,9 +303,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+ 
+ 		gpiod_set_consumer_name(keypad->col_gpios[i], "matrix_kbd_col");
+ 
+-		if (active_low ^ gpiod_is_active_low(keypad->col_gpios[i]))
+-			gpiod_toggle_active_low(keypad->col_gpios[i]);
+-
+ 		gpiod_direction_output(keypad->col_gpios[i], 1);
+ 	}
+ 
+@@ -324,8 +319,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+ 
+ 		gpiod_set_consumer_name(keypad->row_gpios[i], "matrix_kbd_row");
+ 
+-		if (active_low ^ gpiod_is_active_low(keypad->row_gpios[i]))
+-			gpiod_toggle_active_low(keypad->row_gpios[i]);
+ 	}
+ 
+ 	return 0;
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+index 6a852c76331b..9bad59ea79a0 100644
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -147,6 +147,19 @@ config INPUT_BMA150
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called bma150.
+ 
++config INPUT_LIBRETOUCH_IR
++	tristate "LibreTouch IR receiver"
++	depends on ARCH_OMAP2PLUS || COMPILE_TEST
++	depends on OF
++	help
++	  Say Y here to enable the UART-based infrared receiver used on
++	  the LibreTouch (Bose SoundTouch 20) board. The receiver is wired to the AM335x UART
++	  block and exposes decoded remote buttons through the Linux input
++	  subsystem as a standard event device.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called libretouch-ir.
++
+ config INPUT_CS40L50_VIBRA
+ 	tristate "CS40L50 Haptic Driver support"
+ 	depends on MFD_CS40L50_CORE
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+index 4f7f736831ba..700dc74302f7 100644
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -24,6 +24,7 @@ obj-$(CONFIG_INPUT_ATLAS_BTNS)		+= atlas_btns.o
+ obj-$(CONFIG_INPUT_ATMEL_CAPTOUCH)	+= atmel_captouch.o
+ obj-$(CONFIG_INPUT_BBNSM_PWRKEY)	+= nxp-bbnsm-pwrkey.o
+ obj-$(CONFIG_INPUT_BMA150)		+= bma150.o
++obj-$(CONFIG_INPUT_LIBRETOUCH_IR)		+= libretouch-ir.o
+ obj-$(CONFIG_INPUT_CM109)		+= cm109.o
+ obj-$(CONFIG_INPUT_CMA3000)		+= cma3000_d0x.o
+ obj-$(CONFIG_INPUT_CMA3000_I2C)		+= cma3000_d0x_i2c.o
+diff --git a/drivers/input/misc/libretouch-ir.c b/drivers/input/misc/libretouch-ir.c
+new file mode 100644
+index 000000000000..28d84e42b250
+--- /dev/null
++++ b/drivers/input/misc/libretouch-ir.c
+@@ -0,0 +1,590 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * UART-backed IR receiver for the LibreTouch (Bose SoundTouch 20) board.
++ *
++ * The demodulated IR receiver on this board is wired to an AM335x UART RX
++ * pin, so it can be sampled by clocking the UART at a very low baud rate.
++ * This driver uses that capture strategy and exposes the remote through the
++ * standard Linux input subsystem.
++ */
++
++#include <linux/bitops.h>
++#include <linux/device.h>
++#include <linux/input.h>
++#include <linux/input-event-codes.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/kthread.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/of_irq.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/semaphore.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/timer.h>
++
++#define DRIVER_NAME "libretouch-ir"
++
++#define UART_RHR	0x00
++#define UART_DLL	0x00
++#define UART_IER	0x04
++#define UART_DLH	0x04
++#define UART_FCR	0x08
++#define UART_LCR	0x0c
++#define UART_LSR	0x14
++#define UART_MDR1	0x20
++#define UART_OMAP_SYSC	0x54
++#define UART_OMAP_SYSS	0x58
++
++#define UART_LCR_WLEN8	0x03
++#define UART_LCR_DLAB	BIT(7)
++#define UART_LSR_DR	BIT(0)
++
++#define LIBRETOUCH_IR_RAW_FIFO_SIZE		64
++#define LIBRETOUCH_IR_MAX_PATTERN_LEN	6
++#define LIBRETOUCH_IR_DEFAULT_FRAME_TIMEOUT_MS	150
++#define LIBRETOUCH_IR_DEFAULT_UART_POLL_MS		2
++
++struct libretouch_ir_pattern {
++	u8 canonical[LIBRETOUCH_IR_MAX_PATTERN_LEN];
++	u8 len;
++	u16 keycode;
++	const char *name;
++};
++
++struct libretouch_ir {
++	void __iomem *base;
++	int irq;
++	u32 clk_divisor;
++
++	struct semaphore irq_sem;
++	struct timer_list frame_timer;
++	struct timer_list uart_poll_timer;
++	spinlock_t raw_lock;
++	u32 frame_timeout_ms;
++	u32 uart_poll_ms;
++
++	u8 raw_fifo[LIBRETOUCH_IR_RAW_FIFO_SIZE];
++	u32 raw_head;
++	u32 raw_tail;
++
++	struct task_struct *decode_thread;
++	struct input_dev *input;
++	struct libretouch_ir_pattern *patterns;
++	unsigned int num_patterns;
++
++	u8 pattern_window[LIBRETOUCH_IR_MAX_PATTERN_LEN];
++	u8 pattern_count;
++	u16 active_key;
++	bool key_pressed;
++	bool saw_uart_data;
++	bool wake_armed;
++};
++
++static void libretouch_ir_reset_match_state(struct libretouch_ir *ir)
++{
++	ir->pattern_count = 0;
++}
++
++static void libretouch_ir_release_key(struct libretouch_ir *ir)
++{
++	if (!ir->key_pressed)
++		return;
++
++	input_report_key(ir->input, ir->active_key, 0);
++	input_sync(ir->input);
++	ir->key_pressed = false;
++	ir->active_key = 0;
++}
++
++static void libretouch_ir_frame_timeout(struct timer_list *t)
++{
++	struct libretouch_ir *ir = from_timer(ir, t, frame_timer);
++
++	libretouch_ir_release_key(ir);
++	libretouch_ir_reset_match_state(ir);
++}
++
++static void libretouch_ir_canonicalize_window(const u8 *window, u8 *canonical, u8 len)
++{
++	int start;
++
++	for (start = 0; start < len; start++) {
++		int i;
++		bool better = false;
++		bool worse = false;
++
++		for (i = 0; i < len; i++) {
++			u8 candidate = window[(start + i) % len];
++			u8 current_byte = canonical[i];
++
++			if (candidate < current_byte) {
++				better = true;
++				break;
++			}
++			if (candidate > current_byte) {
++				worse = true;
++				break;
++			}
++		}
++
++		if (start == 0 || (better && !worse)) {
++			for (i = 0; i < len; i++)
++				canonical[i] = window[(start + i) % len];
++		}
++	}
++}
++
++static const struct libretouch_ir_pattern *libretouch_ir_match_pattern(struct libretouch_ir *ir,
++							       const u8 *window,
++							       u8 len)
++{
++	u8 canonical[LIBRETOUCH_IR_MAX_PATTERN_LEN] = { 0 };
++	size_t i;
++
++	libretouch_ir_canonicalize_window(window, canonical, len);
++
++	for (i = 0; i < ir->num_patterns; i++) {
++		if (ir->patterns[i].len != len)
++			continue;
++
++		if (!memcmp(canonical, ir->patterns[i].canonical, len))
++			return &ir->patterns[i];
++	}
++
++	return NULL;
++}
++
++static void libretouch_ir_report_match(struct libretouch_ir *ir,
++				   const struct libretouch_ir_pattern *pattern)
++{
++	if (!ir->key_pressed || ir->active_key != pattern->keycode) {
++		libretouch_ir_release_key(ir);
++		input_report_key(ir->input, pattern->keycode, 1);
++		input_sync(ir->input);
++		ir->key_pressed = true;
++		ir->active_key = pattern->keycode;
++	}
++}
++
++static void libretouch_ir_process_pattern_byte(struct libretouch_ir *ir, u8 byte)
++{
++	u8 window[LIBRETOUCH_IR_MAX_PATTERN_LEN];
++	const struct libretouch_ir_pattern *pattern = NULL;
++	size_t i;
++
++	mod_timer(&ir->frame_timer,
++		  jiffies + msecs_to_jiffies(ir->frame_timeout_ms));
++
++	if (ir->pattern_count < LIBRETOUCH_IR_MAX_PATTERN_LEN)
++		ir->pattern_window[ir->pattern_count++] = byte;
++	else {
++		memmove(ir->pattern_window, ir->pattern_window + 1,
++			LIBRETOUCH_IR_MAX_PATTERN_LEN - 1);
++		ir->pattern_window[LIBRETOUCH_IR_MAX_PATTERN_LEN - 1] = byte;
++	}
++
++	for (i = 0; i < ir->num_patterns; i++) {
++		const struct libretouch_ir_pattern *candidate = &ir->patterns[i];
++
++		if (ir->pattern_count < candidate->len)
++			continue;
++
++		memcpy(window,
++		       &ir->pattern_window[ir->pattern_count - candidate->len],
++		       candidate->len);
++		pattern = libretouch_ir_match_pattern(ir, window, candidate->len);
++		if (pattern)
++			break;
++	}
++
++	if (!pattern)
++		return;
++
++	libretouch_ir_report_match(ir, pattern);
++}
++
++static void libretouch_ir_hw_reset(struct libretouch_ir *ir)
++{
++	void __iomem *base = ir->base;
++	u8 lcr;
++
++	writeb(readb(base + UART_OMAP_SYSC) | BIT(1), base + UART_OMAP_SYSC);
++	while (!(readb(base + UART_OMAP_SYSS) & BIT(0)))
++		cpu_relax();
++
++	writeb(0x07, base + UART_MDR1);
++	writeb(0x00, base + UART_IER);
++
++	lcr = UART_LCR_WLEN8 | UART_LCR_DLAB;
++	writeb(lcr, base + UART_LCR);
++	writeb(ir->clk_divisor & 0xff, base + UART_DLL);
++	writeb((ir->clk_divisor >> 8) & 0xff, base + UART_DLH);
++	writeb(UART_LCR_WLEN8, base + UART_LCR);
++
++	/* Enable and clear FIFOs, 1-byte trigger threshold. */
++	writeb(0x07, base + UART_FCR);
++	writeb(0x00, base + UART_MDR1);
++	writeb(0x01, base + UART_IER);
++}
++
++static void libretouch_ir_drain_uart(struct libretouch_ir *ir)
++{
++	unsigned long flags;
++	bool saw_data = false;
++
++	spin_lock_irqsave(&ir->raw_lock, flags);
++	while (readb(ir->base + UART_LSR) & UART_LSR_DR) {
++		u8 byte;
++		u32 next;
++
++		byte = readb(ir->base + UART_RHR);
++		next = ir->raw_head + 1;
++		if (next - ir->raw_tail > LIBRETOUCH_IR_RAW_FIFO_SIZE)
++			break;
++
++		ir->raw_fifo[ir->raw_head % LIBRETOUCH_IR_RAW_FIFO_SIZE] = byte;
++		ir->raw_head = next;
++		saw_data = true;
++		up(&ir->irq_sem);
++	}
++	spin_unlock_irqrestore(&ir->raw_lock, flags);
++
++	if (saw_data && !ir->saw_uart_data) {
++		ir->saw_uart_data = true;
++		dev_info(ir->input->dev.parent,
++			 "received UART data from IR frontend\n");
++	}
++}
++
++static irqreturn_t libretouch_ir_irq(int irq, void *data)
++{
++	struct libretouch_ir *ir = data;
++
++	libretouch_ir_drain_uart(ir);
++	return IRQ_HANDLED;
++}
++
++static void libretouch_ir_uart_poll_timer(struct timer_list *t)
++{
++	struct libretouch_ir *ir = from_timer(ir, t, uart_poll_timer);
++
++	libretouch_ir_drain_uart(ir);
++	mod_timer(&ir->uart_poll_timer,
++		  jiffies + msecs_to_jiffies(ir->uart_poll_ms));
++}
++
++static int libretouch_ir_decode_thread(void *data)
++{
++	struct libretouch_ir *ir = data;
++
++	while (!kthread_should_stop()) {
++		if (down_interruptible(&ir->irq_sem)) {
++			if (kthread_should_stop())
++				break;
++			continue;
++		}
++
++		while (ir->raw_tail != ir->raw_head) {
++			u8 byte;
++			unsigned long flags;
++
++			spin_lock_irqsave(&ir->raw_lock, flags);
++			if (ir->raw_tail == ir->raw_head) {
++				spin_unlock_irqrestore(&ir->raw_lock, flags);
++				break;
++			}
++
++			byte = ir->raw_fifo[ir->raw_tail % LIBRETOUCH_IR_RAW_FIFO_SIZE];
++			ir->raw_tail++;
++			spin_unlock_irqrestore(&ir->raw_lock, flags);
++
++			libretouch_ir_process_pattern_byte(ir, byte);
++		}
++	}
++
++	return 0;
++}
++
++static int libretouch_ir_suspend(struct device *dev)
++{
++	struct libretouch_ir *ir = dev_get_drvdata(dev);
++
++	del_timer_sync(&ir->frame_timer);
++	del_timer_sync(&ir->uart_poll_timer);
++	libretouch_ir_release_key(ir);
++	libretouch_ir_reset_match_state(ir);
++
++	/*
++	 * This UART is in the SoC's wakeup domain, so a remote can bring the
++	 * system back out of suspend -- but only if the RX interrupt is left
++	 * armed instead of masked, since suspend_device_irqs() spares exactly
++	 * the interrupts marked for wakeup.  Polling stops either way, and the
++	 * frame that does the waking is spent on the wakeup itself; remotes
++	 * repeat, so the next one decodes normally.
++	 */
++	if (device_may_wakeup(dev) && !enable_irq_wake(ir->irq))
++		ir->wake_armed = true;
++	else
++		disable_irq(ir->irq);
++
++	return 0;
++}
++
++static int libretouch_ir_resume(struct device *dev)
++{
++	struct libretouch_ir *ir = dev_get_drvdata(dev);
++
++	if (ir->wake_armed) {
++		disable_irq_wake(ir->irq);
++		ir->wake_armed = false;
++		/*
++		 * The handler stayed live across suspend.  Keep it off the
++		 * registers while they are reprogrammed below: RHR reads back
++		 * as the divisor latch while DLAB is open, so a frame arriving
++		 * mid-reset would feed a bogus byte to the decoder.
++		 */
++		disable_irq(ir->irq);
++	}
++
++	libretouch_ir_hw_reset(ir);
++	mod_timer(&ir->uart_poll_timer,
++		  jiffies + msecs_to_jiffies(ir->uart_poll_ms));
++	enable_irq(ir->irq);
++	return 0;
++}
++
++static const struct dev_pm_ops libretouch_ir_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(libretouch_ir_suspend, libretouch_ir_resume)
++};
++
++static int libretouch_ir_load_patterns(struct device *dev, struct libretouch_ir *ir)
++{
++	struct device_node *child;
++	unsigned int count;
++	unsigned int i = 0;
++
++	count = of_get_available_child_count(dev->of_node);
++	if (!count)
++		return dev_err_probe(dev, -EINVAL, "missing IR pattern child nodes\n");
++
++	ir->patterns = devm_kcalloc(dev, count, sizeof(*ir->patterns), GFP_KERNEL);
++	if (!ir->patterns)
++		return -ENOMEM;
++
++	for_each_available_child_of_node(dev->of_node, child) {
++		struct libretouch_ir_pattern *pattern = &ir->patterns[i];
++		const char *label;
++		u32 keycode;
++		int len;
++
++		len = of_property_count_u8_elems(child, "bose,pattern");
++		if (len < 0)
++			return dev_err_probe(dev, len,
++					     "missing bose,pattern in %pOF\n",
++					     child);
++
++		if (!len || len > LIBRETOUCH_IR_MAX_PATTERN_LEN)
++			return dev_err_probe(dev, -EINVAL,
++					     "invalid pattern length %d in %pOF\n",
++					     len, child);
++
++		if (of_property_read_u8_array(child, "bose,pattern",
++					      pattern->canonical, len))
++			return dev_err_probe(dev, -EINVAL,
++					     "invalid bose,pattern in %pOF\n",
++					     child);
++
++		if (of_property_read_u32(child, "linux,code", &keycode))
++			return dev_err_probe(dev, -EINVAL,
++					     "missing linux,code in %pOF\n",
++					     child);
++
++		pattern->len = len;
++		pattern->keycode = keycode;
++		if (!of_property_read_string(child, "label", &label))
++			pattern->name = label;
++		else
++			pattern->name = child->name;
++
++		i++;
++	}
++
++	ir->num_patterns = count;
++	return 0;
++}
++
++static int libretouch_ir_setup_input(struct device *dev, struct libretouch_ir *ir)
++{
++	size_t i;
++	int ret;
++
++	ir->input = input_allocate_device();
++	if (!ir->input)
++		return -ENOMEM;
++
++	ir->input->name = "LibreTouch IR Remote";
++	ir->input->phys = "libretouch-ir/input0";
++	ir->input->id.bustype = BUS_HOST;
++	ir->input->dev.parent = dev;
++
++	__set_bit(EV_KEY, ir->input->evbit);
++
++	for (i = 0; i < ir->num_patterns; i++)
++		__set_bit(ir->patterns[i].keycode, ir->input->keybit);
++
++	ret = input_register_device(ir->input);
++	if (ret) {
++		input_free_device(ir->input);
++		ir->input = NULL;
++		return ret;
++	}
++
++	return 0;
++}
++
++static int libretouch_ir_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct libretouch_ir *ir;
++	u32 clock_freq;
++	int ret;
++
++	ir = devm_kzalloc(dev, sizeof(*ir), GFP_KERNEL);
++	if (!ir)
++		return -ENOMEM;
++
++	ret = of_property_read_u32(dev->of_node, "clock-frequency", &clock_freq);
++	if (ret) {
++		dev_err(dev, "missing clock-frequency property\n");
++		return ret;
++	}
++
++	ir->frame_timeout_ms = LIBRETOUCH_IR_DEFAULT_FRAME_TIMEOUT_MS;
++	of_property_read_u32(dev->of_node, "bose,frame-timeout-ms",
++			     &ir->frame_timeout_ms);
++	if (!ir->frame_timeout_ms)
++		return dev_err_probe(dev, -EINVAL,
++				     "bose,frame-timeout-ms must be non-zero\n");
++
++	ir->uart_poll_ms = LIBRETOUCH_IR_DEFAULT_UART_POLL_MS;
++	of_property_read_u32(dev->of_node, "bose,uart-poll-ms",
++			     &ir->uart_poll_ms);
++	if (!ir->uart_poll_ms)
++		return dev_err_probe(dev, -EINVAL,
++				     "bose,uart-poll-ms must be non-zero\n");
++
++	ir->irq = irq_of_parse_and_map(dev->of_node, 0);
++	if (!ir->irq)
++		return dev_err_probe(dev, -EINVAL, "missing IRQ mapping\n");
++
++	ir->base = of_iomap(dev->of_node, 0);
++	if (!ir->base)
++		return -ENOMEM;
++
++	ir->clk_divisor = max_t(u32, 1, clock_freq / 32000);
++	sema_init(&ir->irq_sem, 0);
++	timer_setup(&ir->frame_timer, libretouch_ir_frame_timeout, 0);
++	timer_setup(&ir->uart_poll_timer, libretouch_ir_uart_poll_timer, 0);
++	spin_lock_init(&ir->raw_lock);
++	platform_set_drvdata(pdev, ir);
++	device_init_wakeup(dev, of_property_read_bool(dev->of_node,
++						      "wakeup-source"));
++
++	ret = libretouch_ir_load_patterns(dev, ir);
++	if (ret)
++		return ret;
++
++	pm_runtime_enable(dev);
++	ret = pm_runtime_resume_and_get(dev);
++	if (ret < 0)
++		goto err_pm_runtime;
++
++	ret = libretouch_ir_setup_input(dev, ir);
++	if (ret)
++		goto err_pm_put;
++
++	ir->decode_thread = kthread_run(libretouch_ir_decode_thread, ir,
++					"IRDecodeThread");
++	if (IS_ERR(ir->decode_thread)) {
++		ret = PTR_ERR(ir->decode_thread);
++		goto err_input;
++	}
++
++	libretouch_ir_hw_reset(ir);
++	mod_timer(&ir->uart_poll_timer,
++		  jiffies + msecs_to_jiffies(ir->uart_poll_ms));
++
++	ret = request_irq(ir->irq, libretouch_ir_irq, IRQF_TRIGGER_LOW,
++			  DRIVER_NAME, ir);
++	if (ret)
++		goto err_thread;
++
++	dev_info(dev, "UART IR receiver enabled at divisor %u\n",
++		 ir->clk_divisor);
++	return 0;
++
++err_thread:
++	del_timer_sync(&ir->uart_poll_timer);
++	kthread_stop(ir->decode_thread);
++err_input:
++	input_unregister_device(ir->input);
++	ir->input = NULL;
++err_pm_put:
++	pm_runtime_put_sync(dev);
++err_pm_runtime:
++	pm_runtime_disable(dev);
++	iounmap(ir->base);
++	return ret;
++}
++
++static void libretouch_ir_shutdown(struct platform_device *pdev)
++{
++	struct libretouch_ir *ir = platform_get_drvdata(pdev);
++
++	writeb(0x00, ir->base + UART_IER);
++}
++
++static void libretouch_ir_remove(struct platform_device *pdev)
++{
++	struct libretouch_ir *ir = platform_get_drvdata(pdev);
++
++	device_init_wakeup(&pdev->dev, false);
++	free_irq(ir->irq, ir);
++	del_timer_sync(&ir->frame_timer);
++	del_timer_sync(&ir->uart_poll_timer);
++	libretouch_ir_release_key(ir);
++	up(&ir->irq_sem);
++	kthread_stop(ir->decode_thread);
++	if (ir->input)
++		input_unregister_device(ir->input);
++	pm_runtime_put_sync(&pdev->dev);
++	pm_runtime_disable(&pdev->dev);
++	iounmap(ir->base);
++}
++
++static const struct of_device_id libretouch_ir_of_match[] = {
++	{ .compatible = "libretouch,ir" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, libretouch_ir_of_match);
++
++static struct platform_driver libretouch_ir_driver = {
++	.probe = libretouch_ir_probe,
++	.remove = libretouch_ir_remove,
++	.shutdown = libretouch_ir_shutdown,
++	.driver = {
++		.name = DRIVER_NAME,
++		.pm = pm_sleep_ptr(&libretouch_ir_pm_ops),
++		.of_match_table = libretouch_ir_of_match,
++	},
++};
++
++module_platform_driver(libretouch_ir_driver);
++
++MODULE_AUTHOR("Bernhard Seibold <mail@bernhard-seibold.de>");
++MODULE_DESCRIPTION("LibreTouch UART-backed IR receiver");
++MODULE_LICENSE("GPL");

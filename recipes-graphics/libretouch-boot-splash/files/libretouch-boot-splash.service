@@ -1,0 +1,14 @@
+[Unit]
+Description=libretouch OLED boot splash
+DefaultDependencies=no
+Before=basic.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/libretouch-boot-splash
+KillMode=control-group
+TimeoutStopSec=3s
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,535 @@
+# Kernel configuration for the Bose SoundTouch machines (libretouch-nand,
+# libretouch-usb, libretouch-net).  Same hardware in every case, so this is
+# almost the whole
+# config: the fragments merged on top are libretouch-debug.cfg and
+# libretouch-nfs.cfg, both only for the two development machines.
+#
+# It replaces meta-ti's ti33x defconfig, which just points at
+# multi_v7_defconfig -- a config that builds drivers for every ARM platform it
+# supports.  The NAND boot path has no room for that: the uImage must fit
+# NAND.Kernel-Ping, 0x500000 = 5 MiB (kernel0_nand_size in the device's U-Boot
+# environment).
+#
+# Starting point was that multi_v7 config with the per-feature fragments this
+# file replaced folded in.  Removed relative to it:
+#   - every NET_VENDOR menu except TI, and every PHY driver except SMSC
+#     (the board is CPSW + an SMSC LAN8710) and FIXED_PHY
+#   - TI Keystone NETCP, virtio
+#   - xHCI/EHCI/OHCI/DWC3 -- AM335x only has MUSB
+#   - DRM panel-simple/panel-edp and the DisplayPort helpers; the only display
+#     is an SSD1327 OLED on SPI
+#   - spidev; the OLED is driven by the in-kernel SSD130X driver
+#   - the zstd *compressor*: its only users were UBIFS's zstd option (the
+#     rootfs is LZO -- see MKUBIFS_ARGS) and the crypto-API alias.  The
+#     decompressor stays, because the USB/netboot initramfs images are cpio.zst.
+#   - initrd decompressors other than gzip and zstd, and the non-ARM BCJ
+#     filters in lib/xz
+# Removed in a second pass, after auditing which kernel-module-* packages the
+# image installs but never loads (~2.4 MB of the kernel-modules package):
+#   - the Broadcom and Marvell Bluetooth transports.  Neither can match a TI
+#     WiLink; BT_HCIUART_LL, which can, was missing and is now set.
+#   - every mainline TLV320 codec driver.  The AIC3256 is driven by
+#     snd-soc-libretouch-aic3256, including in place of tlv320aic32x4, whose
+#     family nominally covers the part.
+#   - SND_USB_AUDIO, and with it snd-usbmidi-lib/snd-rawmidi/snd-hwdep.  Audio
+#     arrives over I2S or Bluetooth; there is no USB audio device to attach.
+#   - USB ethernet adapter drivers other than usbnet and CDC-ECM. SCM boards
+#     use an internal DM870 CDC-ECM device as their network interface; netboot
+#     separately uses usb_f_rndis/u_ether on the AM335x gadget side.
+#   - TI_PRUSS and the ICSS ethernet stack (PRUETH, PRUETH_ECAP, ICSS_IEP,
+#     PRU_REMOTEPROC).  Nothing on these boards drives the PRUs.  Suspend is
+#     unaffected: that is the CM3, via WKUP_M3_IPC/AMX3_PM.
+#   - NTFS and BLK_DEV_SR.  ext4/vfat stay -- the USB boot paths need them.
+#   - INET6_AH/ESP/IPCOMP, and the xfrm and authenc helpers they select.
+#     Wireless security is WPA, in wpa_supplicant; no IPsec tunnel exists.
+#   - USB controllers this SoC does not have: BDC, the Synopsys UDC, and
+#     TUSB6010 (an external MUSB companion chip the board does not carry).
+#     Likewise USB3503 and ONBOARD_DEV, for hub chips it does not carry.
+#   - the NFS client, and so the whole SUNRPC stack.  Only the two USB
+#     development machines mount one; they add libretouch-nfs.cfg to get it
+#     back, which is why that fragment must merge after this file.
+# Kept, but as modules, so they stay out of the kernel image:
+#   - the whole USB stack (MUSB, storage, SCSI, sd).  Nothing on any of the
+#     three boot paths needs USB before userspace: NAND boot mounts UBIFS,
+#     and the USB/netboot machines load these from their initramfs.
+#   - MMC -- needed only for the wl1835 WiFi/BT SDIO card, which comes up long
+#     after root is mounted.  There is no SD slot, so the other hosts and the
+#     block glue are gone.  The host driver must be sdhci-omap, not the legacy
+#     omap_hsmmc: am33xx-l4.dtsi has described mmc1 as "ti,am335-sdhci" since
+#     v5.7, and omap_hsmmc only binds "ti,am33xx-hsmmc", so with that driver
+#     no MMC host is ever registered and the SDIO card is never probed.
+#   - the ftrace tracing infrastructure.  FTRACE defaults to y purely as a side
+#     effect of CONFIG_DEBUG_KERNEL=y (needed for the debug-info choice, see
+#     libretouch-debug.cfg), and pulls in TRACING/EVENT_TRACING/TRACEPOINTS/
+#     RING_BUFFER along with it -- plus every TRACE_EVENT() built into a driver
+#     it's linked against (e.g. net-traces.o).  Explicitly off here; the two
+#     development machines turn it back on via libretouch-debug.cfg.
+#   - CONFIG_DYNAMIC_DEBUG was already off by default (unrelated to the above --
+#     nothing here enabled it); also added to libretouch-debug.cfg for symmetry.
+#
+# A further audit against the actual board (single I2C bus -- only the
+# ncp6922 PMIC; single SPI bus -- OLED + codec; single MMC -- wl1835 SDIO; no
+# RTC chip, EEPROM, battery, IIO/ADC, or GPIO expander in the DTS) removed:
+#   - OMAP3/OMAP4/OMAP5/AM43xx/DRA7xx/Keystone/Sunplus SoC support -- AM33XX
+#     (SOC_AM33XX) only depends on ARCH_MULTI_V7 and selects ARCH_OMAP2PLUS
+#     itself, so none of ARCH_OMAP3/ARCH_OMAP4/ARCH_KEYSTONE are pulled in by
+#     anything this board needs; ARCH_SUNPLUS isn't even a symbol this kernel
+#     tree's ARM32 Kconfig recognizes, so it was always a no-op line
+#   - every serial/I2C/SPI/GPIO driver for hardware this board doesn't have
+#     (Xilinx, Freescale, ST, Rockchip, Cadence, MPC8xxx/PCA953x/PCF857x GPIO
+#     expanders, TWL4030/Palmas/TPS659xx GPIO+regulator+RTC+MFD drivers,
+#     ACT8945A battery charger)
+#   - RFKILL: nothing here calls rfkill_register(); wlcore/hci_uart manage the
+#     wl1835 radio directly
+#   - BCMA (Broadcom SoC bus -- this is a TI wl1835, not a Broadcom part),
+#     EDAC (no ECC-capable memory controller on this SoC), FSL_EDMA (NXP-only,
+#     this board uses TI_EDMA), OMAP_IOMMU (OMAP3/4 ISP/IVA MMU; AM335x has
+#     none), TEE/OPTEE (no secure-world firmware shipped for this board)
+#   - IIO and the two ambient-light-sensor drivers (ISL29003, APDS9802ALS):
+#     no ADC/IIO hardware, and no second I2C device besides the PMIC
+#   - SQUASHFS: no image type this project produces uses it
+#   - RTC_CLASS and RTC_DRV_OMAP are kept despite no RTC chip being wired up,
+#     because AMX3_PM/WKUP_M3_IPC (the wkup-M3 co-processor power-management
+#     path libretouch-common.inc pulls in via MACHINE_ESSENTIAL_EXTRA_RRECOMMENDS +=
+#     "amx3-cm3", and the thing cpu-idle-states = <&mpu_gate>'s
+#     ti,idle-wkup-m3 deep idle state needs) hard-depends on RTC_DRV_OMAP --
+#     only the individual off-board RTC *chip* drivers (DS1307, TWL4030,
+#     Palmas, TPS6586x, TPS65910) were removed.
+# And converted to modules, autoloaded on demand (nothing needs them before
+# root is mounted, or -- for the two USB-boot machines -- their initramfs
+# loads them explicitly, same as it already does for the MUSB/storage stack):
+#   - TI_CPSW / SMSC_PHY: no machine here needs cpsw ethernet before root is
+#     mounted -- even for NFS root, the two USB-boot machines always carry a
+#     real /init in their initramfs, so it (not the kernel's own early
+#     root=/dev/nfs autoconfig) is what brings ethernet up, via
+#     `modprobe ti_cpsw; udhcpc`.
+#   - USB_GADGET, EXT4_FS (+ its jbd2/mbcache dependents), MSDOS_FS, VFAT_FS,
+#     and their NLS codepages.  EXT4_FS needs libretouch-initramfs.bb to
+#     carry kernel-module-ext4/-jbd2/-mbcache and init.sh to modprobe them,
+#     since libretouch-usb's root itself is ext4.
+#   - NFS_FS: same story as EXT4_FS above, but for libretouch-net's root.
+#     CONFIG_ROOT_NFS and CONFIG_IP_PNP* are deliberately left out: they gate
+#     the kernel's own early root=/dev/nfs autoconfig (init/do_mounts.c
+#     prepare_namespace()), which never runs here because the initramfs
+#     always ships a real /init (init/main.c only calls prepare_namespace()
+#     if init_eaccess(ramdisk_execute_command) fails) -- and ROOT_NFS also
+#     hard-requires NFS_FS=y (bool, not tristate), which is incompatible with
+#     NFS_FS as a module here anyway.
+#
+# CPU_FREQ is on, but scales frequency only.  The ncp6922's dcdc2 carries
+# VDD_MPU and VDD_CORE together on one rail fixed at 1.1 V, so the cpu node has
+# no cpu0-supply for cpufreq-dt to find, and sm2-common.dtsi disables the OPPs
+# that would need more than 1.1 V.  What is left is 300-600 MHz, switched by
+# the MPU DPLL alone.  schedutil is the default governor; ondemand, powersave,
+# performance and userspace are built in as well.
+#
+# The image itself is XZ-compressed (CONFIG_KERNEL_XZ).  On this kernel xz with
+# the ARM BCJ filter reaches 26.5% where gzip only manages 38.8%, which is what
+# gets the uImage under the 5 MiB partition; the price is a slower decompress
+# in the zImage stub at every boot.
+#
+# Regenerate after changing options with:
+#   make ARCH=arm savedefconfig     (note: this strips these comments)
+CONFIG_KERNEL_XZ=y
+CONFIG_SYSVIPC=y
+CONFIG_NO_HZ_IDLE=y
+CONFIG_HIGH_RES_TIMERS=y
+CONFIG_PREEMPT=y
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+CONFIG_CGROUPS=y
+CONFIG_BLK_DEV_INITRD=y
+# CONFIG_RD_BZIP2 is not set
+# CONFIG_RD_LZMA is not set
+# CONFIG_RD_XZ is not set
+# CONFIG_RD_LZO is not set
+# CONFIG_RD_LZ4 is not set
+CONFIG_EXPERT=y
+CONFIG_PERF_EVENTS=y
+CONFIG_KEXEC=y
+CONFIG_SOC_AM33XX=y
+CONFIG_ARM_THUMBEE=y
+CONFIG_PL310_ERRATA_753970=y
+CONFIG_PL310_ERRATA_769419=y
+CONFIG_ARM_ERRATA_754327=y
+CONFIG_ARM_ERRATA_764369=y
+CONFIG_ARM_ERRATA_814220=y
+CONFIG_SMP=y
+CONFIG_MCPM=y
+CONFIG_NR_CPUS=16
+CONFIG_ARM_APPENDED_DTB=y
+CONFIG_ARM_ATAG_DTB_COMPAT=y
+CONFIG_CPU_FREQ=y
+CONFIG_CPU_FREQ_STAT=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+CONFIG_CPU_FREQ_GOV_USERSPACE=y
+CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
+CONFIG_CPUFREQ_DT=y
+CONFIG_ARM_TI_CPUFREQ=y
+# CONFIG_ARM_OMAP2PLUS_CPUFREQ is not set
+CONFIG_CPU_IDLE=y
+CONFIG_ARM_CPUIDLE=y
+CONFIG_ARM_PSCI_CPUIDLE=y
+CONFIG_KERNEL_MODE_NEON=y
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+CONFIG_PARTITION_ADVANCED=y
+# CONFIG_EFI_PARTITION is not set
+CONFIG_CMDLINE_PARTITION=y
+CONFIG_IOSCHED_BFQ=y
+CONFIG_CMA=y
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_IP_PNP=y
+CONFIG_IP_PNP_DHCP=y
+CONFIG_IP_PNP_BOOTP=y
+CONFIG_IP_PNP_RARP=y
+# CONFIG_IPV6_SIT is not set
+CONFIG_DNS_RESOLVER=y
+CONFIG_NET_SWITCHDEV=y
+CONFIG_BT=m
+CONFIG_BT_HCIUART=m
+# The radio is a TI WiLink, declared in the device tree as a serdev child of
+# uart2: bluetooth { compatible = "ti,wl1835-st"; }.  Only hci_ll.c matches that
+# compatible, and it is linked into hci_uart solely under BT_HCIUART_LL.
+CONFIG_BT_HCIUART_LL=y
+CONFIG_CFG80211=m
+CONFIG_MAC80211=m
+CONFIG_PAGE_POOL_STATS=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_OMAP_OCP2SCP=y
+CONFIG_VEXPRESS_CONFIG=y
+CONFIG_ARM_SCMI_PROTOCOL=y
+CONFIG_IMX_SCMI_BBM_EXT=y
+CONFIG_TI_SCI_PROTOCOL=y
+CONFIG_TRUSTED_FOUNDATIONS=y
+CONFIG_MTD=y
+CONFIG_MTD_CMDLINE_PARTS=y
+CONFIG_MTD_BLOCK=y
+CONFIG_MTD_RAW_NAND=y
+CONFIG_MTD_NAND_DENALI_DT=y
+CONFIG_MTD_NAND_OMAP2=y
+CONFIG_MTD_NAND_OMAP_BCH=y
+CONFIG_MTD_UBI=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_BLK_DEV_RAM=y
+CONFIG_BLK_DEV_RAM_SIZE=65536
+CONFIG_AD525X_DPOT=y
+CONFIG_AD525X_DPOT_I2C=y
+CONFIG_ICS932S401=y
+CONFIG_SRAM=y
+CONFIG_SRAM_DMA_HEAP=y
+CONFIG_TI_ST=m
+CONFIG_SCSI=m
+CONFIG_BLK_DEV_SD=m
+CONFIG_NETDEVICES=y
+# CONFIG_NET_VENDOR_ALACRITECH is not set
+# CONFIG_NET_VENDOR_AMAZON is not set
+# CONFIG_NET_VENDOR_AQUANTIA is not set
+# CONFIG_NET_VENDOR_ARC is not set
+# CONFIG_NET_VENDOR_ASIX is not set
+# CONFIG_NET_VENDOR_BROADCOM is not set
+# CONFIG_NET_VENDOR_CADENCE is not set
+# CONFIG_NET_VENDOR_CAVIUM is not set
+# CONFIG_NET_VENDOR_CIRRUS is not set
+# CONFIG_NET_VENDOR_CORTINA is not set
+# CONFIG_NET_VENDOR_DAVICOM is not set
+# CONFIG_NET_VENDOR_ENGLEDER is not set
+# CONFIG_NET_VENDOR_EZCHIP is not set
+# CONFIG_NET_VENDOR_FARADAY is not set
+# CONFIG_NET_VENDOR_FUNGIBLE is not set
+# CONFIG_NET_VENDOR_GOOGLE is not set
+# CONFIG_NET_VENDOR_HISILICON is not set
+# CONFIG_NET_VENDOR_HUAWEI is not set
+# CONFIG_NET_VENDOR_INTEL is not set
+# CONFIG_NET_VENDOR_ADI is not set
+# CONFIG_NET_VENDOR_LITEX is not set
+# CONFIG_NET_VENDOR_MARVELL is not set
+# CONFIG_NET_VENDOR_MELLANOX is not set
+# CONFIG_NET_VENDOR_META is not set
+# CONFIG_NET_VENDOR_MICREL is not set
+# CONFIG_NET_VENDOR_MICROCHIP is not set
+# CONFIG_NET_VENDOR_MICROSEMI is not set
+# CONFIG_NET_VENDOR_MICROSOFT is not set
+# CONFIG_NET_VENDOR_NI is not set
+# CONFIG_NET_VENDOR_NATSEMI is not set
+# CONFIG_NET_VENDOR_NETRONOME is not set
+# CONFIG_NET_VENDOR_PENSANDO is not set
+# CONFIG_NET_VENDOR_QUALCOMM is not set
+# CONFIG_NET_VENDOR_RENESAS is not set
+# CONFIG_NET_VENDOR_ROCKER is not set
+# CONFIG_NET_VENDOR_SAMSUNG is not set
+# CONFIG_NET_VENDOR_SEEQ is not set
+# CONFIG_NET_VENDOR_SOLARFLARE is not set
+# CONFIG_NET_VENDOR_SMSC is not set
+# CONFIG_NET_VENDOR_SOCIONEXT is not set
+# CONFIG_NET_VENDOR_STMICRO is not set
+# CONFIG_NET_VENDOR_SUNPLUS is not set
+# CONFIG_NET_VENDOR_SYNOPSYS is not set
+CONFIG_TI_CPSW=m
+CONFIG_TI_CPSW_SWITCHDEV=y
+CONFIG_TI_CPTS=y
+# The LAN8710 on the CPSW MDIO bus.  Listed explicitly because until the USB
+# ethernet adapter drivers were removed it arrived only as a side effect of
+# USB_NET_SMSC95XX's "select SMSC_PHY", and dropping those took it with them.
+# The device tree gives the PHY no compatible (ethernet-phy@0, reg = <0> only),
+# so without this the MDIO ID would fall back to the generic PHY driver.
+CONFIG_SMSC_PHY=m
+# CONFIG_NET_VENDOR_VERTEXCOM is not set
+# CONFIG_NET_VENDOR_VIA is not set
+# CONFIG_NET_VENDOR_WANGXUN is not set
+# CONFIG_NET_VENDOR_WIZNET is not set
+# CONFIG_NET_VENDOR_XILINX is not set
+CONFIG_MDIO_BCM_UNIMAC=y
+CONFIG_PCS_XPCS=y
+# CONFIG_USB_BELKIN is not set
+# CONFIG_USB_ARMLINUX is not set
+# CONFIG_RTL_CARDS is not set
+CONFIG_WL18XX=m
+CONFIG_WLCORE_SDIO=m
+CONFIG_NET_FAILOVER=y
+CONFIG_INPUT_FF_MEMLESS=m
+CONFIG_INPUT_EVDEV=y
+# CONFIG_KEYBOARD_ATKBD is not set
+CONFIG_KEYBOARD_GPIO=y
+CONFIG_KEYBOARD_MATRIX=y
+# CONFIG_INPUT_MOUSE is not set
+CONFIG_INPUT_MISC=y
+CONFIG_INPUT_LIBRETOUCH_IR=y
+CONFIG_INPUT_GPIO_DECODER=m
+CONFIG_SERIO_LIBPS2=y
+CONFIG_VT_HW_CONSOLE_BINDING=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_8250_NR_UARTS=5
+CONFIG_SERIAL_8250_RUNTIME_UARTS=5
+CONFIG_SERIAL_8250_EXTENDED=y
+CONFIG_SERIAL_8250_MANY_PORTS=y
+CONFIG_SERIAL_8250_SHARE_IRQ=y
+CONFIG_SERIAL_8250_DW=y
+CONFIG_SERIAL_OF_PLATFORM=y
+CONFIG_SERIAL_OMAP=y
+CONFIG_SERIAL_OMAP_CONSOLE=y
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_HW_RANDOM=y
+CONFIG_I2C_CHARDEV=y
+CONFIG_I2C_MUX=y
+CONFIG_I2C_MUX_GPIO=y
+CONFIG_I2C_MUX_PCA954x=y
+CONFIG_I2C_MUX_PINCTRL=y
+CONFIG_I2C_DEMUX_PINCTRL=y
+CONFIG_I2C_DAVINCI=y
+CONFIG_I2C_DESIGNWARE_CORE=y
+CONFIG_SPI=y
+CONFIG_SPI_MEM=y
+CONFIG_SPI_CADENCE_QUADSPI=y
+CONFIG_SPI_DAVINCI=y
+CONFIG_SPI_GPIO=y
+CONFIG_SPI_OMAP24XX=y
+CONFIG_SPI_TI_QSPI=m
+CONFIG_SPI_SLAVE=y
+CONFIG_SPMI=y
+CONFIG_PINCTRL_MICROCHIP_SGPIO=y
+CONFIG_PINCTRL_OCELOT=y
+CONFIG_PINCTRL_SINGLE=y
+CONFIG_PINCTRL_STMFX=y
+CONFIG_GPIO_SYSFS=y
+CONFIG_GPIO_DAVINCI=y
+CONFIG_GPIO_GENERIC_PLATFORM=y
+CONFIG_GPIO_SYSCON=y
+CONFIG_POWER_RESET=y
+CONFIG_POWER_RESET_BRCMKONA=y
+CONFIG_POWER_RESET_GPIO=y
+CONFIG_POWER_RESET_GPIO_RESTART=y
+CONFIG_POWER_RESET_VEXPRESS=y
+CONFIG_POWER_RESET_KEYSTONE=y
+CONFIG_POWER_RESET_SYSCON=y
+CONFIG_POWER_RESET_SYSCON_POWEROFF=y
+CONFIG_BATTERY_SBS=y
+CONFIG_SENSORS_ARM_SCMI=y
+CONFIG_SENSORS_LM90=y
+CONFIG_SENSORS_LM95245=y
+CONFIG_THERMAL=y
+CONFIG_CPU_THERMAL=y
+CONFIG_DEVFREQ_THERMAL=y
+CONFIG_TI_SOC_THERMAL=y
+CONFIG_WATCHDOG=y
+CONFIG_WATCHDOG_CORE=y
+CONFIG_WATCHDOG_NOWAYOUT=y
+CONFIG_OMAP_WATCHDOG=y
+CONFIG_DAVINCI_WATCHDOG=m
+# Treat an oops as fatal and retain its console output long enough for pstore.
+# WDT2 remains the fallback if the panic restart path itself is wedged.
+CONFIG_PANIC_ON_OOPS=y
+CONFIG_PANIC_TIMEOUT=10
+# CONFIG_MFD_VEXPRESS_SYSREG is not set
+CONFIG_REGULATOR_GPIO=y
+CONFIG_REGULATOR_NCP6922=y
+CONFIG_DRM=y
+CONFIG_DRM_SSD130X=y
+CONFIG_DRM_SSD130X_SPI=y
+CONFIG_BACKLIGHT_PWM=y
+CONFIG_BACKLIGHT_GPIO=y
+CONFIG_SOUND=m
+CONFIG_SND=m
+CONFIG_SND_DYNAMIC_MINORS=y
+# CONFIG_SND_ARM is not set
+# CONFIG_SND_SPI is not set
+CONFIG_SND_SOC=m
+CONFIG_SND_SOC_LIBRETOUCH=m
+CONFIG_SND_SIMPLE_CARD=m
+CONFIG_SND_AUDIO_GRAPH_CARD=m
+CONFIG_USB_ULPI_BUS=y
+CONFIG_USB_CONN_GPIO=y
+CONFIG_USB=m
+CONFIG_USB_OTG=y
+CONFIG_USB_STORAGE=m
+CONFIG_USB_USBNET=m
+CONFIG_USB_NET_CDCETHER=m
+CONFIG_USB_MUSB_HDRC=m
+CONFIG_USB_MUSB_OMAP2PLUS=m
+CONFIG_USB_MUSB_DSPS=m
+CONFIG_USB_INVENTRA_DMA=y
+CONFIG_USB_TI_CPPI41_DMA=y
+CONFIG_NOP_USB_XCEIV=m
+CONFIG_AM335X_PHY_USB=m
+CONFIG_TWL6030_USB=m
+CONFIG_USB_ULPI=y
+CONFIG_USB_GADGET=m
+CONFIG_USB_ETH=m
+CONFIG_MMC=m
+# CONFIG_MMC_BLOCK is not set
+CONFIG_MMC_SDHCI=m
+CONFIG_MMC_SDHCI_PLTFM=m
+CONFIG_MMC_SDHCI_OMAP=m
+CONFIG_NEW_LEDS=y
+CONFIG_LEDS_CLASS=y
+CONFIG_LEDS_CLASS_FLASH=m
+CONFIG_LEDS_PCA9532=m
+CONFIG_LEDS_PCA9532_GPIO=y
+CONFIG_LEDS_GPIO=y
+CONFIG_LEDS_PWM=y
+CONFIG_LEDS_TRIGGERS=y
+CONFIG_LEDS_TRIGGER_TIMER=y
+CONFIG_LEDS_TRIGGER_ONESHOT=y
+CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+CONFIG_LEDS_TRIGGER_BACKLIGHT=y
+CONFIG_LEDS_TRIGGER_CPU=y
+CONFIG_LEDS_TRIGGER_GPIO=y
+CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
+CONFIG_LEDS_TRIGGER_TRANSIENT=y
+CONFIG_LEDS_TRIGGER_CAMERA=y
+CONFIG_RTC_CLASS=y
+# CONFIG_RTC_HCTOSYS is not set
+CONFIG_RTC_DRV_OMAP=m
+CONFIG_DMADEVICES=y
+CONFIG_XILINX_DMA=y
+CONFIG_DW_DMAC=y
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+CONFIG_DMABUF_HEAPS_CMA=y
+CONFIG_DMABUF_HEAPS_CARVEOUT=y
+# CONFIG_VIRTIO_MENU is not set
+CONFIG_STAGING=y
+CONFIG_CLK_ICST=y
+CONFIG_CLK_SP810=y
+CONFIG_CLK_VEXPRESS_OSC=y
+CONFIG_COMMON_CLK_SCMI=y
+CONFIG_HWSPINLOCK=y
+CONFIG_HWSPINLOCK_OMAP=y
+CONFIG_ARM_TIMER_SP804=y
+CONFIG_MICROCHIP_PIT64B=y
+CONFIG_MAILBOX=y
+CONFIG_OMAP2PLUS_MBOX=y
+CONFIG_TI_MESSAGE_MANAGER=y
+CONFIG_IOMMU_IO_PGTABLE_LPAE=y
+CONFIG_REMOTEPROC=y
+CONFIG_REMOTEPROC_CDEV=y
+CONFIG_WKUP_M3_RPROC=m
+CONFIG_RPMSG_CHAR=m
+CONFIG_RPMSG_CTRL=m
+CONFIG_RPMSG_VIRTIO=m
+CONFIG_SOC_TI=y
+CONFIG_KEYSTONE_NAVIGATOR_QMSS=y
+CONFIG_KEYSTONE_NAVIGATOR_DMA=y
+CONFIG_AMX3_PM=m
+CONFIG_WKUP_M3_IPC=m
+CONFIG_TI_SCI_PM_DOMAINS=y
+CONFIG_PM_DEVFREQ=y
+CONFIG_DEVFREQ_GOV_SIMPLE_ONDEMAND=y
+CONFIG_DEVFREQ_GOV_PASSIVE=m
+CONFIG_PM_DEVFREQ_EVENT=y
+CONFIG_EXTCON_USB_GPIO=y
+CONFIG_TI_AEMIF=y
+CONFIG_TI_EMIF_SRAM=m
+CONFIG_PWM=y
+CONFIG_PWM_OMAP_DMTIMER=y
+CONFIG_PWM_TIECAP=m
+CONFIG_PWM_TIEHRPWM=y
+CONFIG_KEYSTONE_IRQ=y
+CONFIG_RESET_SIMPLE=y
+CONFIG_PHY_QCOM_USB_HS=y
+CONFIG_OMAP_USB2=y
+CONFIG_TI_PIPE3=y
+CONFIG_RAS=y
+CONFIG_INTERCONNECT=y
+CONFIG_EXT4_FS=m
+CONFIG_AUTOFS_FS=y
+CONFIG_MSDOS_FS=m
+CONFIG_VFAT_FS=m
+CONFIG_TMPFS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_CONFIGFS_FS=y
+CONFIG_UBIFS_FS=y
+CONFIG_UBIFS_FS_ADVANCED_COMPR=y
+# CONFIG_UBIFS_FS_ZSTD is not set
+CONFIG_PSTORE=y
+CONFIG_PSTORE_CONSOLE=y
+CONFIG_PSTORE_PMSG=y
+CONFIG_PSTORE_RAM=y
+CONFIG_NLS=y
+CONFIG_NLS_CODEPAGE_437=m
+CONFIG_NLS_ISO8859_1=m
+CONFIG_NLS_UTF8=m
+CONFIG_SECURITYFS=y
+CONFIG_CRYPTO_USER=m
+CONFIG_CRYPTO_DES=m
+CONFIG_CRYPTO_ECB=y
+CONFIG_CRYPTO_XTS=m
+CONFIG_CRYPTO_SHA1=y
+CONFIG_CRYPTO_XCBC=m
+CONFIG_CRYPTO_CRC32C=y
+CONFIG_CRYPTO_USER_API_HASH=m
+CONFIG_CRYPTO_USER_API_SKCIPHER=m
+CONFIG_CRYPTO_USER_API_RNG=m
+CONFIG_CRYPTO_USER_API_AEAD=m
+CONFIG_CRYPTO_GHASH_ARM_CE=m
+CONFIG_CRYPTO_SHA1_ARM_NEON=m
+CONFIG_CRYPTO_SHA1_ARM_CE=m
+CONFIG_CRYPTO_SHA2_ARM_CE=m
+CONFIG_CRYPTO_SHA512_ARM=m
+CONFIG_CRYPTO_AES_ARM_BS=m
+CONFIG_CRYPTO_AES_ARM_CE=m
+CONFIG_CRYPTO_CRC32_ARM_CE=m
+CONFIG_CRYPTO_DEV_OMAP=m
+CONFIG_CRYPTO_DEV_OMAP_SHAM=m
+CONFIG_CRYPTO_DEV_OMAP_AES=m
+CONFIG_CRYPTO_DEV_OMAP_DES=m
+CONFIG_CRC_CCITT=m
+CONFIG_CRC_ITU_T=m
+CONFIG_CRC4=m
+CONFIG_XZ_DEC=y
+# CONFIG_XZ_DEC_POWERPC is not set
+# CONFIG_XZ_DEC_SPARC is not set
+# CONFIG_XZ_DEC_RISCV is not set
+CONFIG_DMA_CMA=y
+CONFIG_CMA_SIZE_MBYTES=2
+CONFIG_PRINTK_TIME=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_DEBUG_FS=y
+# CONFIG_FTRACE is not set

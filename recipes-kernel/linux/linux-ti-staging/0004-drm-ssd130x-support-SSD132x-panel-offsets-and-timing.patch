@@ -1,0 +1,184 @@
+From 420044e0c3c39653ebe2b1bcba2217516bef25e9 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Thu, 30 Jul 2026 22:21:56 +0000
+Subject: [PATCH] drm/ssd130x: support SSD132x panel offsets and timing
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/gpu/drm/solomon/ssd130x.c | 69 +++++++++++++++++++++++++------
+ 1 file changed, 56 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/gpu/drm/solomon/ssd130x.c b/drivers/gpu/drm/solomon/ssd130x.c
+index e0fc12d514d7..bf8224dd90a4 100644
+--- a/drivers/gpu/drm/solomon/ssd130x.c
++++ b/drivers/gpu/drm/solomon/ssd130x.c
+@@ -237,6 +237,8 @@ static inline struct ssd130x_device *drm_to_ssd130x(struct drm_device *drm)
+ 	return container_of(drm, struct ssd130x_device, drm);
+ }
+ 
++static void ssd130x_power_off(struct ssd130x_device *ssd130x);
++
+ /*
+  * Helper to write data (SSD13XX_DATA) to the device.
+  */
+@@ -356,16 +358,20 @@ static int ssd130x_pwm_enable(struct ssd130x_device *ssd130x)
+ 	return 0;
+ }
+ 
+-static void ssd130x_reset(struct ssd130x_device *ssd130x)
++static void ssd130x_reset_assert(struct ssd130x_device *ssd130x)
+ {
+ 	if (!ssd130x->reset)
+ 		return;
+ 
+-	/* Reset the screen */
+ 	gpiod_set_value_cansleep(ssd130x->reset, 1);
+-	udelay(4);
++}
++
++static void ssd130x_reset_deassert(struct ssd130x_device *ssd130x)
++{
++	if (!ssd130x->reset)
++		return;
++
+ 	gpiod_set_value_cansleep(ssd130x->reset, 0);
+-	udelay(4);
+ }
+ 
+ static int ssd130x_power_on(struct ssd130x_device *ssd130x)
+@@ -373,7 +379,13 @@ static int ssd130x_power_on(struct ssd130x_device *ssd130x)
+ 	struct device *dev = ssd130x->dev;
+ 	int ret;
+ 
+-	ssd130x_reset(ssd130x);
++	/*
++	 * Follow the SSD1327-style power-on sequencing from the datasheet:
++	 * assert reset first, keep it low for at least 100 us, then enable the
++	 * panel high-voltage rail before releasing reset.
++	 */
++	ssd130x_reset_assert(ssd130x);
++	usleep_range(100, 200);
+ 
+ 	ret = regulator_enable(ssd130x->vcc_reg);
+ 	if (ret) {
+@@ -381,6 +393,10 @@ static int ssd130x_power_on(struct ssd130x_device *ssd130x)
+ 		return ret;
+ 	}
+ 
++	usleep_range(1000, 2000);
++	ssd130x_reset_deassert(ssd130x);
++	usleep_range(100, 200);
++
+ 	if (ssd130x->device_info->need_pwm) {
+ 		ret = ssd130x_pwm_enable(ssd130x);
+ 		if (ret) {
+@@ -393,6 +409,21 @@ static int ssd130x_power_on(struct ssd130x_device *ssd130x)
+ 	return 0;
+ }
+ 
++static void ssd130x_sanitize_boot_state(struct ssd130x_device *ssd130x)
++{
++	int ret;
++
++	ret = ssd130x_power_on(ssd130x);
++	if (ret)
++		return;
++
++	ret = ssd130x_write_cmd(ssd130x, 1, SSD13XX_DISPLAY_OFF);
++	if (ret < 0)
++		dev_warn(ssd130x->dev, "Failed to send DISPLAY_OFF during probe: %d\n", ret);
++
++	ssd130x_power_off(ssd130x);
++}
++
+ static void ssd130x_power_off(struct ssd130x_device *ssd130x)
+ {
+ 	pwm_disable(ssd130x->pwm);
+@@ -527,6 +558,8 @@ static int ssd130x_init(struct ssd130x_device *ssd130x)
+ 
+ static int ssd132x_init(struct ssd130x_device *ssd130x)
+ {
++	u8 col_start, col_end;
++	u32 dclk, phase_length;
+ 	int ret;
+ 
+ 	/* Set initial contrast */
+@@ -535,8 +568,9 @@ static int ssd132x_init(struct ssd130x_device *ssd130x)
+ 		return ret;
+ 
+ 	/* Set column start and end */
+-	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_COL_RANGE, 0x00,
+-				ssd130x->width / SSD132X_SEGMENT_WIDTH - 1);
++	col_start = ssd130x->col_offset / SSD132X_SEGMENT_WIDTH;
++	col_end = col_start + ssd130x->width / SSD132X_SEGMENT_WIDTH - 1;
++	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_COL_RANGE, col_start, col_end);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -558,7 +592,7 @@ static int ssd132x_init(struct ssd130x_device *ssd130x)
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_DISPLAY_OFFSET, 0x00);
++	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_DISPLAY_OFFSET, ssd130x->com_offset);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -572,8 +606,10 @@ static int ssd132x_init(struct ssd130x_device *ssd130x)
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* Set phase length */
+-	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_PHASE_LENGTH, 0x55);
++	/* Set phase length (Phase 1 = reset, Phase 2 = first pre-charge) */
++	phase_length = (SSD130X_SET_PRECHARGE_PERIOD1_SET(ssd130x->prechargep1) |
++			SSD130X_SET_PRECHARGE_PERIOD2_SET(ssd130x->prechargep2));
++	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_PHASE_LENGTH, phase_length);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -583,7 +619,9 @@ static int ssd132x_init(struct ssd130x_device *ssd130x)
+ 		return ret;
+ 
+ 	/* Set clock frequency */
+-	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_CLOCK_FREQ, 0x01);
++	dclk = (SSD130X_SET_CLOCK_DIV_SET(ssd130x->dclk_div - 1) |
++		SSD130X_SET_CLOCK_FREQ_SET(ssd130x->dclk_frq));
++	ret = ssd130x_write_cmd(ssd130x, 2, SSD132X_SET_CLOCK_FREQ, dclk);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -865,12 +903,14 @@ static int ssd132x_update_rect(struct ssd130x_device *ssd130x,
+ 	 */
+ 
+ 	/* Set column start and end */
+-	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_COL_RANGE, x / segment_width, columns - 1);
++	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_COL_RANGE,
++				ssd130x->col_offset / segment_width + x / segment_width,
++				ssd130x->col_offset / segment_width + x / segment_width + columns - 1);
+ 	if (ret < 0)
+ 		return ret;
+ 
+ 	/* Set row start and end */
+-	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_ROW_RANGE, y, rows - 1);
++	ret = ssd130x_write_cmd(ssd130x, 3, SSD132X_SET_ROW_RANGE, y, y + rows - 1);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -1893,6 +1933,7 @@ static int ssd130x_init_modeset(struct ssd130x_device *ssd130x)
+ 	mode->vsync_start = mode->vsync_end = ssd130x->height;
+ 	mode->width_mm = 27;
+ 	mode->height_mm = 27;
++	drm_mode_set_name(mode);
+ 
+ 	max_width = max_t(unsigned long, mode->hdisplay, DRM_SHADOW_PLANE_MAX_WIDTH);
+ 	max_height = max_t(unsigned long, mode->vdisplay, DRM_SHADOW_PLANE_MAX_HEIGHT);
+@@ -2013,6 +2054,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
+ 	if (ret)
+ 		return ERR_PTR(ret);
+ 
++	ssd130x_sanitize_boot_state(ssd130x);
++
+ 	bl = devm_backlight_device_register(dev, dev_name(dev), dev, ssd130x,
+ 					    &ssd130xfb_bl_ops, NULL);
+ 	if (IS_ERR(bl))

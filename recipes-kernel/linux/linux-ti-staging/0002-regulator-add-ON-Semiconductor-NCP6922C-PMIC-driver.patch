@@ -1,0 +1,743 @@
+From 10a5dc2285abc5ae05ec9abe08eb1d039851d74f Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Thu, 30 Jul 2026 22:21:42 +0000
+Subject: [PATCH] regulator: add ON Semiconductor NCP6922C PMIC driver
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ .../bindings/regulator/onnn,ncp6922c.yaml     | 119 ++++
+ drivers/regulator/Kconfig                     |  12 +
+ drivers/regulator/Makefile                    |   1 +
+ drivers/regulator/ncp6922-regulator.c         | 562 ++++++++++++++++++
+ 4 files changed, 694 insertions(+)
+ create mode 100644 Documentation/devicetree/bindings/regulator/onnn,ncp6922c.yaml
+ create mode 100644 drivers/regulator/ncp6922-regulator.c
+
+diff --git a/Documentation/devicetree/bindings/regulator/onnn,ncp6922c.yaml b/Documentation/devicetree/bindings/regulator/onnn,ncp6922c.yaml
+new file mode 100644
+index 000000000000..c0d579defd39
+--- /dev/null
++++ b/Documentation/devicetree/bindings/regulator/onnn,ncp6922c.yaml
+@@ -0,0 +1,119 @@
++# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/regulator/onnn,ncp6922c.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Onsemi NCP6922C PMIC
++
++maintainers:
++  - Bernhard Seibold <mail@bernhard-seibold.de>
++
++description: |
++  The NCP6922C is an I2C programmable power management IC (PMIC) containing
++  two 800 mA step-down converters with dynamic voltage scaling and two
++  150 mA low-noise LDOs.
++
++  Every rail also has an enable pin which is ORed with its I2C enable bit,
++  so a rail whose enable pin is tied high cannot be turned off over I2C.
++
++  The I2C address depends on the variant: 0x14 for the NCP6922CB, 0x18 for
++  the NCP6922CC and NCP6922CD.
++
++properties:
++  $nodename:
++    pattern: "pmic@[0-9a-f]{1,2}"
++
++  compatible:
++    enum:
++      - onnn,ncp6922c
++
++  reg:
++    maxItems: 1
++
++  pvin1-supply:
++    description: Input supply phandle for DCDC1
++
++  pvin2-supply:
++    description: Input supply phandle for DCDC2
++
++  vin3-supply:
++    description: Input supply phandle for LDO3
++
++  vin4-supply:
++    description: Input supply phandle for LDO4
++
++  regulators:
++    type: object
++    additionalProperties: false
++    description: |
++      List of regulators provided by this controller, named after their
++      hardware counterparts dcdc1, dcdc2, ldo3 and ldo4.
++
++    patternProperties:
++      "^dcdc[12]$":
++        type: object
++        $ref: regulator.yaml#
++        unevaluatedProperties: false
++        description: |
++          The converters accept regulator-initial-mode and
++          regulator-allowed-modes with the values 0 (automatic PFM/PWM
++          switching) and 1 (forced PWM).
++
++          Both converters share one dynamic-voltage-scaling step period, so
++          regulator-ramp-delay on either of them applies to both.
++
++        properties:
++          regulator-initial-mode:
++            enum: [0, 1]
++
++          regulator-allowed-modes:
++            items:
++              enum: [0, 1]
++
++      "^ldo[34]$":
++        type: object
++        $ref: regulator.yaml#
++        unevaluatedProperties: false
++
++required:
++  - compatible
++  - reg
++  - regulators
++
++additionalProperties: false
++
++examples:
++  - |
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        pmic@18 {
++            compatible = "onnn,ncp6922c";
++            reg = <0x18>;
++
++            pvin1-supply = <&vbat>;
++            pvin2-supply = <&vbat>;
++            vin3-supply = <&vbat>;
++            vin4-supply = <&vbat>;
++
++            regulators {
++                dcdc1 {
++                    regulator-name = "vdd_core";
++                    regulator-min-microvolt = <1100000>;
++                    regulator-max-microvolt = <1100000>;
++                    regulator-initial-mode = <1>;
++                    regulator-always-on;
++                };
++
++                ldo3 {
++                    regulator-name = "v1_8d";
++                    regulator-min-microvolt = <1800000>;
++                    regulator-max-microvolt = <1800000>;
++                    regulator-always-on;
++                };
++            };
++        };
++    };
++...
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index 3a694945739c..ab71120b4670 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -952,6 +952,18 @@ config REGULATOR_MTK_DVFSRC
+ 	  of Mediatek. It allows for voting on regulator state
+ 	  between multiple users.
+ 
++config REGULATOR_NCP6922
++	tristate "ON Semiconductor NCP6922C PMIC"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Say y here to support the ON Semiconductor NCP6922C PMIC.  It
++	  provides two 800 mA step-down converters with dynamic voltage
++	  scaling and two 150 mA LDOs, all controlled over I2C.
++
++	  This driver can also be built as a module.  If so, the module
++	  will be called ncp6922-regulator.
++
+ config REGULATOR_PALMAS
+ 	tristate "TI Palmas PMIC Regulators"
+ 	depends on MFD_PALMAS
+diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
+index 3d5a803dce8a..c01b5f903aa2 100644
+--- a/drivers/regulator/Makefile
++++ b/drivers/regulator/Makefile
+@@ -113,6 +113,7 @@ obj-$(CONFIG_REGULATOR_MT6370) += mt6370-regulator.o
+ obj-$(CONFIG_REGULATOR_MT6380)	+= mt6380-regulator.o
+ obj-$(CONFIG_REGULATOR_MT6397)	+= mt6397-regulator.o
+ obj-$(CONFIG_REGULATOR_MTK_DVFSRC) += mtk-dvfsrc-regulator.o
++obj-$(CONFIG_REGULATOR_NCP6922)	+= ncp6922-regulator.o
+ obj-$(CONFIG_REGULATOR_QCOM_LABIBB) += qcom-labibb-regulator.o
+ obj-$(CONFIG_REGULATOR_QCOM_PM8008) += qcom-pm8008-regulator.o
+ obj-$(CONFIG_REGULATOR_QCOM_REFGEN) += qcom-refgen-regulator.o
+diff --git a/drivers/regulator/ncp6922-regulator.c b/drivers/regulator/ncp6922-regulator.c
+new file mode 100644
+index 000000000000..276374a646f2
+--- /dev/null
++++ b/drivers/regulator/ncp6922-regulator.c
+@@ -0,0 +1,562 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Regulator driver for the ON Semiconductor NCP6922C PMIC.
++ *
++ * The device provides two 800 mA synchronous step-down converters with
++ * dynamic voltage scaling and two 150 mA low-noise LDOs, all controlled
++ * over I2C.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bitops.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/mod_devicetable.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++
++#define NCP6922_INT_ACK1	0x00
++#define NCP6922_INT_ACK2	0x01
++#define NCP6922_INT_SEN1	0x02
++#define NCP6922_INT_SEN2	0x03
++#define NCP6922_RESET		0x10
++#define NCP6922_PID		0x11
++#define NCP6922_RIDFID		0x12
++#define NCP6922_ENABLE		0x14
++#define NCP6922_DIS		0x15
++#define NCP6922_PGOOD1		0x16
++#define NCP6922_PGOOD2		0x17
++#define NCP6922_TIME		0x18
++#define NCP6922_SEQUENCER1	0x19
++#define NCP6922_SEQUENCER2	0x1b
++#define NCP6922_VPROGDCDC1	0x20
++#define NCP6922_VDVSDCDC1	0x21
++#define NCP6922_VPROGDCDC2	0x22
++#define NCP6922_VDVSDCDC2	0x23
++#define NCP6922_VPROGLDO3	0x26
++#define NCP6922_VPROGLDO4	0x27
++
++/* INT_SEN1: real time power-good and enable-pin state */
++#define NCP6922_SEN1_PG_DCDC1	BIT(0)
++#define NCP6922_SEN1_PG_DCDC2	BIT(1)
++#define NCP6922_SEN1_EN_DCDC1	BIT(2)
++#define NCP6922_SEN1_EN_DCDC2	BIT(3)
++#define NCP6922_SEN1_PG_LDO3	BIT(4)
++#define NCP6922_SEN1_PG_LDO4	BIT(5)
++#define NCP6922_SEN1_EN_LDO3	BIT(6)
++#define NCP6922_SEN1_EN_LDO4	BIT(7)
++
++/* INT_SEN2: real time fault state */
++#define NCP6922_SEN2_I_DCDC1	BIT(0)
++#define NCP6922_SEN2_I_DCDC2	BIT(1)
++#define NCP6922_SEN2_UVLO	BIT(2)
++#define NCP6922_SEN2_I_LDO3	BIT(4)
++#define NCP6922_SEN2_I_LDO4	BIT(5)
++#define NCP6922_SEN2_WNRG	BIT(6)
++#define NCP6922_SEN2_TSD	BIT(7)
++
++#define NCP6922_RESET_RSTSTATUS	BIT(4)
++
++/* ENABLE: one enable bit and, for the converters, one mode bit per rail */
++#define NCP6922_EN_MODE_DCDC1	BIT(0)
++#define NCP6922_EN_DCDC1	BIT(1)
++#define NCP6922_EN_MODE_DCDC2	BIT(2)
++#define NCP6922_EN_DCDC2	BIT(3)
++#define NCP6922_EN_LDO3		BIT(6)
++#define NCP6922_EN_LDO4		BIT(7)
++
++/* DIS: active output discharge */
++#define NCP6922_DIS_DCDC1	BIT(0)
++#define NCP6922_DIS_DCDC2	BIT(1)
++#define NCP6922_DIS_LDO3	BIT(4)
++#define NCP6922_DIS_LDO4	BIT(5)
++
++/* TIME: power-good reset delay, DVS step period and the two DVS selects */
++#define NCP6922_TIME_DVS	GENMASK(4, 3)
++#define NCP6922_TIME_GO1	BIT(6)
++#define NCP6922_TIME_GO2	BIT(7)
++
++#define NCP6922_PID_VALUE	0x0c
++#define NCP6922_RIDFID_RID	GENMASK(7, 4)
++#define NCP6922_RIDFID_FID	GENMASK(3, 0)
++
++#define NCP6922_FID_CB		0xb
++#define NCP6922_FID_CC		0xc
++#define NCP6922_FID_CD		0xd
++
++/*
++ * Soft-start time from the I2C command being acknowledged to 90% of the
++ * output voltage.  Only specified for the converters; the LDOs come up at
++ * least as fast, so the same bound is used for all four rails.
++ */
++#define NCP6922_ENABLE_TIME_US	600
++
++/* Device tree values for regulator-initial-mode / regulator-allowed-modes */
++#define NCP6922_DT_MODE_AUTO	0
++#define NCP6922_DT_MODE_PWM	1
++
++enum ncp6922_regulator_id {
++	NCP6922_DCDC1,
++	NCP6922_DCDC2,
++	NCP6922_LDO3,
++	NCP6922_LDO4,
++	NCP6922_NUM_REGULATORS
++};
++
++/*
++ * Per-rail bits that have no regmap helper: the enable-pin sense, the
++ * power-good sense, the over-current sense and the converter mode select.
++ */
++struct ncp6922_rail {
++	unsigned int en_sense;
++	unsigned int pg_sense;
++	unsigned int oc_sense;
++	unsigned int mode_mask;
++};
++
++static const struct ncp6922_rail ncp6922_rails[NCP6922_NUM_REGULATORS] = {
++	[NCP6922_DCDC1] = {
++		.en_sense   = NCP6922_SEN1_EN_DCDC1,
++		.pg_sense   = NCP6922_SEN1_PG_DCDC1,
++		.oc_sense   = NCP6922_SEN2_I_DCDC1,
++		.mode_mask  = NCP6922_EN_MODE_DCDC1,
++	},
++	[NCP6922_DCDC2] = {
++		.en_sense   = NCP6922_SEN1_EN_DCDC2,
++		.pg_sense   = NCP6922_SEN1_PG_DCDC2,
++		.oc_sense   = NCP6922_SEN2_I_DCDC2,
++		.mode_mask  = NCP6922_EN_MODE_DCDC2,
++	},
++	[NCP6922_LDO3] = {
++		.en_sense   = NCP6922_SEN1_EN_LDO3,
++		.pg_sense   = NCP6922_SEN1_PG_LDO3,
++		.oc_sense   = NCP6922_SEN2_I_LDO3,
++	},
++	[NCP6922_LDO4] = {
++		.en_sense   = NCP6922_SEN1_EN_LDO4,
++		.pg_sense   = NCP6922_SEN1_PG_LDO4,
++		.oc_sense   = NCP6922_SEN2_I_LDO4,
++	},
++};
++
++static int ncp6922_is_enabled(struct regulator_dev *rdev)
++{
++	const struct ncp6922_rail *rail = &ncp6922_rails[rdev_get_id(rdev)];
++	unsigned int val;
++	int ret;
++
++	ret = regulator_is_enabled_regmap(rdev);
++	if (ret)
++		return ret;
++
++	/*
++	 * A rail is on when its enable pin is high OR its I2C enable bit is
++	 * set, so a cleared enable bit does not by itself mean the output is
++	 * off.  Fall back to the pin sense before reporting the rail down.
++	 */
++	ret = regmap_read(rdev->regmap, NCP6922_INT_SEN1, &val);
++	if (ret)
++		return ret;
++
++	return !!(val & rail->en_sense);
++}
++
++static int ncp6922_set_mode(struct regulator_dev *rdev, unsigned int mode)
++{
++	const struct ncp6922_rail *rail = &ncp6922_rails[rdev_get_id(rdev)];
++	unsigned int val;
++
++	switch (mode) {
++	case REGULATOR_MODE_FAST:
++		val = rail->mode_mask;	/* forced PWM */
++		break;
++	case REGULATOR_MODE_NORMAL:
++		val = 0;		/* automatic PFM / PWM switching */
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return regmap_update_bits(rdev->regmap, NCP6922_ENABLE,
++				  rail->mode_mask, val);
++}
++
++static unsigned int ncp6922_get_mode(struct regulator_dev *rdev)
++{
++	const struct ncp6922_rail *rail = &ncp6922_rails[rdev_get_id(rdev)];
++	unsigned int val;
++	int ret;
++
++	ret = regmap_read(rdev->regmap, NCP6922_ENABLE, &val);
++	if (ret)
++		return REGULATOR_MODE_INVALID;
++
++	return (val & rail->mode_mask) ? REGULATOR_MODE_FAST :
++					 REGULATOR_MODE_NORMAL;
++}
++
++static unsigned int ncp6922_of_map_mode(unsigned int mode)
++{
++	switch (mode) {
++	case NCP6922_DT_MODE_AUTO:
++		return REGULATOR_MODE_NORMAL;
++	case NCP6922_DT_MODE_PWM:
++		return REGULATOR_MODE_FAST;
++	default:
++		return REGULATOR_MODE_INVALID;
++	}
++}
++
++static int ncp6922_get_error_flags(struct regulator_dev *rdev,
++				   unsigned int *flags)
++{
++	const struct ncp6922_rail *rail = &ncp6922_rails[rdev_get_id(rdev)];
++	unsigned int sen1, sen2;
++	int ret;
++
++	ret = regmap_read(rdev->regmap, NCP6922_INT_SEN1, &sen1);
++	if (ret)
++		return ret;
++
++	ret = regmap_read(rdev->regmap, NCP6922_INT_SEN2, &sen2);
++	if (ret)
++		return ret;
++
++	*flags = 0;
++
++	if (sen2 & rail->oc_sense)
++		*flags |= REGULATOR_ERROR_OVER_CURRENT;
++	if (sen2 & NCP6922_SEN2_UVLO)
++		*flags |= REGULATOR_ERROR_UNDER_VOLTAGE;
++	if (sen2 & NCP6922_SEN2_TSD)
++		*flags |= REGULATOR_ERROR_OVER_TEMP;
++	if (sen2 & NCP6922_SEN2_WNRG)
++		*flags |= REGULATOR_ERROR_OVER_TEMP_WARN;
++
++	/* The power-good sense reads high while the channel is off. */
++	if (!(sen1 & rail->pg_sense))
++		*flags |= REGULATOR_ERROR_REGULATION_OUT;
++
++	return 0;
++}
++
++/*
++ * The DVS step is fixed at 12.5 mV; only its period is programmable, at 4, 8,
++ * 16 or 32 cycles of the 3 MHz converter clock.  Both converters share the
++ * one DVS field, so setting the ramp rate of either changes both.
++ */
++static const unsigned int ncp6922_dcdc_ramp_table[] = {
++	9398, 4682, 2345, 1172
++};
++
++static const struct regulator_ops ncp6922_dcdc_ops = {
++	.list_voltage		= regulator_list_voltage_linear_range,
++	.map_voltage		= regulator_map_voltage_linear_range,
++	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
++	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
++	.enable			= regulator_enable_regmap,
++	.disable		= regulator_disable_regmap,
++	.is_enabled		= ncp6922_is_enabled,
++	.set_mode		= ncp6922_set_mode,
++	.get_mode		= ncp6922_get_mode,
++	.set_ramp_delay		= regulator_set_ramp_delay_regmap,
++	.set_active_discharge	= regulator_set_active_discharge_regmap,
++	.get_error_flags	= ncp6922_get_error_flags,
++};
++
++static const struct regulator_ops ncp6922_ldo_ops = {
++	.list_voltage		= regulator_list_voltage_linear_range,
++	.map_voltage		= regulator_map_voltage_linear_range,
++	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
++	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
++	.enable			= regulator_enable_regmap,
++	.disable		= regulator_disable_regmap,
++	.is_enabled		= ncp6922_is_enabled,
++	.set_active_discharge	= regulator_set_active_discharge_regmap,
++	.get_error_flags	= ncp6922_get_error_flags,
++};
++
++/*
++ * Converters: 0.600 V to 3.300 V in 12.5 mV steps.  Selectors above the
++ * 3.300 V code all read back as 3.300 V.
++ */
++#define NCP6922_DCDC(_id, _num, _vsel)					\
++	[NCP6922_DCDC ## _num] = {					\
++		.name		= "dcdc" #_num,				\
++		.of_match	= of_match_ptr("dcdc" #_num),		\
++		.regulators_node = of_match_ptr("regulators"),		\
++		.supply_name	= "pvin" #_num,				\
++		.id		= _id,					\
++		.type		= REGULATOR_VOLTAGE,			\
++		.owner		= THIS_MODULE,				\
++		.ops		= &ncp6922_dcdc_ops,			\
++		.of_map_mode	= ncp6922_of_map_mode,			\
++		.linear_ranges	= (const struct linear_range[]) {	\
++			REGULATOR_LINEAR_RANGE(600000, 0x00, 0xd8, 12500), \
++			REGULATOR_LINEAR_RANGE(3300000, 0xd9, 0xff, 0),	\
++		},							\
++		.n_linear_ranges = 2,					\
++		.n_voltages	= 0x100,				\
++		.vsel_reg	= _vsel,				\
++		.vsel_mask	= 0xff,					\
++		.enable_reg	= NCP6922_ENABLE,			\
++		.enable_mask	= NCP6922_EN_DCDC ## _num,		\
++		.enable_time	= NCP6922_ENABLE_TIME_US,		\
++		.ramp_reg	= NCP6922_TIME,				\
++		.ramp_mask	= NCP6922_TIME_DVS,			\
++		.ramp_delay_table = ncp6922_dcdc_ramp_table,		\
++		.n_ramp_values	= ARRAY_SIZE(ncp6922_dcdc_ramp_table),	\
++		.ramp_delay	= 9398,					\
++		.active_discharge_reg = NCP6922_DIS,			\
++		.active_discharge_mask = NCP6922_DIS_DCDC ## _num,	\
++		.active_discharge_on = NCP6922_DIS_DCDC ## _num,	\
++	}
++
++/*
++ * LDOs: 1.00 V to 3.30 V in 50 mV steps, again with the codes above the
++ * 3.30 V one all reading back as 3.30 V.
++ */
++#define NCP6922_LDO(_id, _num, _vsel)					\
++	[NCP6922_LDO ## _num] = {					\
++		.name		= "ldo" #_num,				\
++		.of_match	= of_match_ptr("ldo" #_num),		\
++		.regulators_node = of_match_ptr("regulators"),		\
++		.supply_name	= "vin" #_num,				\
++		.id		= _id,					\
++		.type		= REGULATOR_VOLTAGE,			\
++		.owner		= THIS_MODULE,				\
++		.ops		= &ncp6922_ldo_ops,			\
++		.linear_ranges	= (const struct linear_range[]) {	\
++			REGULATOR_LINEAR_RANGE(1000000, 0x00, 0x2e, 50000), \
++			REGULATOR_LINEAR_RANGE(3300000, 0x2f, 0x3f, 0),	\
++		},							\
++		.n_linear_ranges = 2,					\
++		.n_voltages	= 0x40,					\
++		.vsel_reg	= _vsel,				\
++		.vsel_mask	= 0x3f,					\
++		.enable_reg	= NCP6922_ENABLE,			\
++		.enable_mask	= NCP6922_EN_LDO ## _num,		\
++		.enable_time	= NCP6922_ENABLE_TIME_US,		\
++		.active_discharge_reg = NCP6922_DIS,			\
++		.active_discharge_mask = NCP6922_DIS_LDO ## _num,	\
++		.active_discharge_on = NCP6922_DIS_LDO ## _num,		\
++	}
++
++static const struct regulator_desc ncp6922_regulators[NCP6922_NUM_REGULATORS] = {
++	NCP6922_DCDC(NCP6922_DCDC1, 1, NCP6922_VPROGDCDC1),
++	NCP6922_DCDC(NCP6922_DCDC2, 2, NCP6922_VPROGDCDC2),
++	NCP6922_LDO(NCP6922_LDO3, 3, NCP6922_VPROGLDO3),
++	NCP6922_LDO(NCP6922_LDO4, 4, NCP6922_VPROGLDO4),
++};
++
++static bool ncp6922_readable_reg(struct device *dev, unsigned int reg)
++{
++	switch (reg) {
++	case NCP6922_INT_ACK1 ... NCP6922_INT_SEN2:
++	case NCP6922_RESET ... NCP6922_RIDFID:
++	case NCP6922_ENABLE ... NCP6922_SEQUENCER1:
++	case NCP6922_SEQUENCER2:
++	case NCP6922_VPROGDCDC1 ... NCP6922_VDVSDCDC2:
++	case NCP6922_VPROGLDO3 ... NCP6922_VPROGLDO4:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static bool ncp6922_writeable_reg(struct device *dev, unsigned int reg)
++{
++	switch (reg) {
++	case NCP6922_RESET:
++	case NCP6922_ENABLE ... NCP6922_SEQUENCER1:
++	case NCP6922_SEQUENCER2:
++	case NCP6922_VPROGDCDC1 ... NCP6922_VDVSDCDC2:
++	case NCP6922_VPROGLDO3 ... NCP6922_VPROGLDO4:
++		return true;
++	default:
++		return false;
++	}
++}
++
++/* The two interrupt acknowledge registers are cleared by reading them. */
++static bool ncp6922_precious_reg(struct device *dev, unsigned int reg)
++{
++	return reg == NCP6922_INT_ACK1 || reg == NCP6922_INT_ACK2;
++}
++
++static const struct regmap_config ncp6922_regmap_config = {
++	.reg_bits	= 8,
++	.val_bits	= 8,
++	.max_register	= NCP6922_VPROGLDO4,
++	.readable_reg	= ncp6922_readable_reg,
++	.writeable_reg	= ncp6922_writeable_reg,
++	.precious_reg	= ncp6922_precious_reg,
++};
++
++static int ncp6922_identify(struct device *dev, struct regmap *regmap)
++{
++	unsigned int pid, ridfid;
++	const char *variant;
++	int ret;
++
++	ret = regmap_read(regmap, NCP6922_PID, &pid);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to read product ID\n");
++
++	if (pid != NCP6922_PID_VALUE)
++		return dev_err_probe(dev, -ENODEV,
++				     "unexpected product ID 0x%02x\n", pid);
++
++	ret = regmap_read(regmap, NCP6922_RIDFID, &ridfid);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to read revision ID\n");
++
++	switch (FIELD_GET(NCP6922_RIDFID_FID, ridfid)) {
++	case NCP6922_FID_CB:
++		variant = "NCP6922CB";
++		break;
++	case NCP6922_FID_CC:
++		variant = "NCP6922CC";
++		break;
++	case NCP6922_FID_CD:
++		variant = "NCP6922CD";
++		break;
++	default:
++		variant = "NCP6922C (unknown feature ID)";
++		break;
++	}
++
++	dev_info(dev, "%s, revision %u\n", variant,
++		 (unsigned int)FIELD_GET(NCP6922_RIDFID_RID, ridfid));
++
++	return 0;
++}
++
++/*
++ * Each converter takes its output voltage from either VPROGDCDCx or
++ * VDVSDCDCx depending on its GOx bit.  Only VPROGDCDCx is driven from here,
++ * so fold the DVS setting back into it and clear GOx.  Copying the value
++ * across first keeps the output where the boot loader left it: writing
++ * VPROGDCDCx while GOx is still set does not move the rail, and once both
++ * registers agree, clearing GOx does not either.
++ */
++static int ncp6922_sync_dvs(struct device *dev, struct regmap *regmap)
++{
++	static const struct {
++		unsigned int go;
++		unsigned int vprog;
++		unsigned int vdvs;
++	} dcdc[] = {
++		{ NCP6922_TIME_GO1, NCP6922_VPROGDCDC1, NCP6922_VDVSDCDC1 },
++		{ NCP6922_TIME_GO2, NCP6922_VPROGDCDC2, NCP6922_VDVSDCDC2 },
++	};
++	unsigned int time, vsel;
++	int i, ret;
++
++	ret = regmap_read(regmap, NCP6922_TIME, &time);
++	if (ret)
++		return ret;
++
++	for (i = 0; i < ARRAY_SIZE(dcdc); i++) {
++		if (!(time & dcdc[i].go))
++			continue;
++
++		ret = regmap_read(regmap, dcdc[i].vdvs, &vsel);
++		if (ret)
++			return ret;
++
++		ret = regmap_write(regmap, dcdc[i].vprog, vsel);
++		if (ret)
++			return ret;
++
++		ret = regmap_update_bits(regmap, NCP6922_TIME, dcdc[i].go, 0);
++		if (ret)
++			return ret;
++
++		dev_dbg(dev, "dcdc%d switched from DVS to VPROG (0x%02x)\n",
++			i + 1, vsel);
++	}
++
++	return 0;
++}
++
++static int ncp6922_i2c_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct regulator_config config = { };
++	struct regmap *regmap;
++	unsigned int val;
++	int i, ret;
++
++	regmap = devm_regmap_init_i2c(client, &ncp6922_regmap_config);
++	if (IS_ERR(regmap))
++		return dev_err_probe(dev, PTR_ERR(regmap),
++				     "failed to allocate regmap\n");
++
++	ret = ncp6922_identify(dev, regmap);
++	if (ret)
++		return ret;
++
++	/*
++	 * RSTSTATUS is set out of a register reset and has to be written back
++	 * to zero for the next reset to be distinguishable from this one.
++	 */
++	ret = regmap_read(regmap, NCP6922_RESET, &val);
++	if (ret)
++		return ret;
++
++	if (val & NCP6922_RESET_RSTSTATUS) {
++		dev_dbg(dev, "registers are at their factory defaults\n");
++		ret = regmap_update_bits(regmap, NCP6922_RESET,
++					 NCP6922_RESET_RSTSTATUS, 0);
++		if (ret)
++			return ret;
++	}
++
++	ret = ncp6922_sync_dvs(dev, regmap);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to sync DVS state\n");
++
++	config.dev = dev;
++	config.regmap = regmap;
++
++	for (i = 0; i < NCP6922_NUM_REGULATORS; i++) {
++		struct regulator_dev *rdev;
++
++		rdev = devm_regulator_register(dev, &ncp6922_regulators[i],
++					       &config);
++		if (IS_ERR(rdev))
++			return dev_err_probe(dev, PTR_ERR(rdev),
++					     "failed to register %s\n",
++					     ncp6922_regulators[i].name);
++	}
++
++	return 0;
++}
++
++static const struct i2c_device_id ncp6922_i2c_id[] = {
++	{ "ncp6922c" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, ncp6922_i2c_id);
++
++static const struct of_device_id ncp6922_dt_ids[] = {
++	{ .compatible = "onnn,ncp6922c" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, ncp6922_dt_ids);
++
++static struct i2c_driver ncp6922_regulator_driver = {
++	.driver = {
++		.name = "ncp6922-regulator",
++		.of_match_table = ncp6922_dt_ids,
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
++	},
++	.probe = ncp6922_i2c_probe,
++	.id_table = ncp6922_i2c_id,
++};
++module_i2c_driver(ncp6922_regulator_driver);
++
++MODULE_DESCRIPTION("ON Semiconductor NCP6922C PMIC regulator driver");
++MODULE_AUTHOR("Bernhard Seibold <mail@bernhard-seibold.de>");
++MODULE_LICENSE("GPL");

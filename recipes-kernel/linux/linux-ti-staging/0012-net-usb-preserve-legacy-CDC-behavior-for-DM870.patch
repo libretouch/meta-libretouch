@@ -1,0 +1,41 @@
+From 3e0c9d99fc6e2b38c4a55f5d1dfd0d034783ad5a Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sun, 2 Aug 2026 09:38:11 +0000
+Subject: [PATCH] net: usb: preserve legacy CDC behavior for DM870
+
+---
+ drivers/net/usb/cdc_ether.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/drivers/net/usb/cdc_ether.c b/drivers/net/usb/cdc_ether.c
+index a032c1ded406..d8f179c1b828 100644
+--- a/drivers/net/usb/cdc_ether.c
++++ b/drivers/net/usb/cdc_ether.c
+@@ -63,6 +63,12 @@ static const u8 mbm_guid[16] = {
+ 	0xa6, 0x07, 0xc0, 0xff, 0xcb, 0x7e, 0x39, 0x2a,
+ };
+ 
++static bool is_dm870(struct usb_device *udev)
++{
++	return le16_to_cpu(udev->descriptor.idVendor) == 0x5432 &&
++	       le16_to_cpu(udev->descriptor.idProduct) == 0x1234;
++}
++
+ void usbnet_cdc_update_filter(struct usbnet *dev)
+ {
+ 	struct net_device	*net = dev->net;
+@@ -70,6 +76,14 @@ void usbnet_cdc_update_filter(struct usbnet *dev)
+ 	u16 cdc_filter = USB_CDC_PACKET_TYPE_DIRECTED
+ 			| USB_CDC_PACKET_TYPE_BROADCAST;
+ 
++	/*
++	 * The JukeBlox DM870 is normally driven by Linux 3.14, whose cdc_ether
++	 * driver neither initializes nor updates the device packet filter.
++	 * Preserve that control-request sequence for this device.
++	 */
++	if (is_dm870(dev->udev))
++		return;
++
+ 	/* filtering on the device is an optional feature and not worth
+ 	 * the hassle so we just roughly care about snooping and if any
+ 	 * multicast is requested, we take every multicast

@@ -1,0 +1,163 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 7 Aug 2026 09:40:00 +0000
+Subject: [PATCH 11/11] board: libretouch: present the eFuse MAC on the RNDIS
+ gadget
+
+A netboot shows one board under three different DHCP identities.  The
+BootROM asks as the eFuse MAC, SPL and U-Boot both ask as
+CONFIG_USBNET_DEV_ADDR -- "de:ad:be:ef:00:01" -- and Linux's gadget
+generates its own.  The server leases each of them separately.
+
+The constant is the part worth fixing.  It is not merely untidy: every
+board built from this defconfig announces those same six bytes, so a
+DHCP server cannot tell two of them apart, and netbooting two boards on
+one bridge collides on the address.  A static dhcp-host entry for
+de:ad:be:ef:00:01 papers over it for exactly one board at a time.
+
+The ROM composes its MAC out of the CONTROL_MODULE eFuse pair MAC_ID0 --
+0x44E10630/0x634, bytes 0-3 from the high word and 4-5 from the low --
+which is the same thing board_late_init() already does to fill ethaddr.
+This was established by dumping the ROM off a live part and
+disassembling it, rather than assumed; the notes and the image live in
+the tisdk tree as doc/am335x-bootrom-analysis.md.  So the board can
+simply keep announcing what the ROM announced.
+
+usb_eth_probe() seeds usbnet_devaddr from CONFIG_USBNET_DEV_ADDR through
+eth_env_set_enetaddr(), which returns -EEXIST without writing when the
+variable already holds a valid address, and then reads the variable back
+into the gadget.  Setting the variable before the gadget probes is
+therefore enough on its own and no driver change is needed.
+
+Do it in both builds, since each brings up its own gadget and
+board_late_init() is compiled out of SPL: hence spl_board_init(), and
+CONFIG_SPL_BOARD_INIT to have it called.  Factor the eFuse composition
+out while touching it -- board_late_init() already spelled it twice.
+
+Note for anyone watching MLO size: this adds a few dozen bytes plus the
+spl_board_init() call site to an SPL that is already tight on SRAM (see
+tisdk doc/spotty-mlo-size-analysis.md).
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+--- a/board/libretouch/am335x/board.c
++++ b/board/libretouch/am335x/board.c
+@@ -256,21 +256,77 @@
+ 	return 0;
+ }
+ 
+-#if defined(CONFIG_BOARD_LATE_INIT) && !defined(CONFIG_XPL_BUILD)
+-int board_late_init(void)
++/*
++ * Compose an ethernet address from one of the CONTROL_MODULE eFuse register
++ * pairs: bytes 0-3 out of the high word, 4-5 out of the low one.  That is the
++ * layout the AM335x BootROM itself uses when it announces a MAC over RNDIS --
++ * established by disassembling the ROM, see the tisdk notes in
++ * doc/am335x-bootrom-analysis.md -- so an address built this way is the one a
++ * host has already seen this board use.
++ */
++static void libretouch_efuse_mac(const void *macid_lo, const void *macid_hi,
++				 uint8_t mac_addr[6])
+ {
+-	uint8_t mac_addr[6];
+-	uint32_t mac_hi, mac_lo;
++	uint32_t mac_lo = readl(macid_lo);
++	uint32_t mac_hi = readl(macid_hi);
+ 
+-	/* try reading mac address from efuse */
+-	mac_lo = readl(&cdev->macid0l);
+-	mac_hi = readl(&cdev->macid0h);
+ 	mac_addr[0] = mac_hi & 0xFF;
+ 	mac_addr[1] = (mac_hi & 0xFF00) >> 8;
+ 	mac_addr[2] = (mac_hi & 0xFF0000) >> 16;
+ 	mac_addr[3] = (mac_hi & 0xFF000000) >> 24;
+ 	mac_addr[4] = mac_lo & 0xFF;
+ 	mac_addr[5] = (mac_lo & 0xFF00) >> 8;
++}
++
++/*
++ * Give the RNDIS gadget the board's own MAC address.
++ *
++ * The BootROM announces the eFuse MAC when it boots over USB, but U-Boot's
++ * gadget otherwise announces CONFIG_USBNET_DEV_ADDR -- "de:ad:be:ef:00:01",
++ * the same six bytes on every board built from this defconfig.  A DHCP server
++ * therefore sees the board change identity between the ROM's request and SPL's
++ * and leases it a second address; worse, it cannot tell two boards apart at
++ * all, so netbooting two of them on one bridge collides on that MAC.
++ *
++ * usb_eth_probe() seeds usbnet_devaddr from CONFIG_USBNET_DEV_ADDR through
++ * eth_env_set_enetaddr(), which returns -EEXIST without writing when the
++ * variable already holds a valid address, and then reads the variable back.
++ * Setting it any time before the gadget probes is therefore enough, and the
++ * driver needs no change.  Both SPL and U-Boot proper have to do it: each
++ * brings up its own gadget, and board_late_init() does not exist in SPL.
++ */
++static void libretouch_set_usbnet_devaddr(void)
++{
++	uint8_t mac_addr[6];
++
++	if (env_get("usbnet_devaddr"))
++		return;
++
++	libretouch_efuse_mac(&cdev->macid0l, &cdev->macid0h, mac_addr);
++
++	if (is_valid_ethaddr(mac_addr))
++		eth_env_set_enetaddr("usbnet_devaddr", mac_addr);
++}
++
++#if defined(CONFIG_XPL_BUILD) && defined(CONFIG_SPL_BOARD_INIT)
++void spl_board_init(void)
++{
++	/*
++	 * board_init_r() calls this before it loads anything, so it is ahead of
++	 * the gadget either way the SPL goes on to boot.  The environment is
++	 * usable here because SPL_ENV_SUPPORT is on.
++	 */
++	libretouch_set_usbnet_devaddr();
++}
++#endif
++
++#if defined(CONFIG_BOARD_LATE_INIT) && !defined(CONFIG_XPL_BUILD)
++int board_late_init(void)
++{
++	uint8_t mac_addr[6];
++
++	/* try reading mac address from efuse */
++	libretouch_efuse_mac(&cdev->macid0l, &cdev->macid0h, mac_addr);
+ 
+ 	if (!env_get("ethaddr")) {
+ 		printf("<ethaddr> not set. Validating first E-fuse MAC\n");
+@@ -279,20 +335,15 @@
+ 			eth_env_set_enetaddr("ethaddr", mac_addr);
+ 	}
+ 
+-	mac_lo = readl(&cdev->macid1l);
+-	mac_hi = readl(&cdev->macid1h);
+-	mac_addr[0] = mac_hi & 0xFF;
+-	mac_addr[1] = (mac_hi & 0xFF00) >> 8;
+-	mac_addr[2] = (mac_hi & 0xFF0000) >> 16;
+-	mac_addr[3] = (mac_hi & 0xFF000000) >> 24;
+-	mac_addr[4] = mac_lo & 0xFF;
+-	mac_addr[5] = (mac_lo & 0xFF00) >> 8;
++	libretouch_efuse_mac(&cdev->macid1l, &cdev->macid1h, mac_addr);
+ 
+ 	if (!env_get("eth1addr")) {
+ 		if (is_valid_ethaddr(mac_addr))
+ 			eth_env_set_enetaddr("eth1addr", mac_addr);
+ 	}
+ 
++	libretouch_set_usbnet_devaddr();
++
+ 	/*
+ 	 * Publish the SoundTouch board's identity -- module strap plus the
+ 	 * manufacturing-data record in NAND -- so the boot commands can name
+--- a/configs/am335x_libretouch_defconfig
++++ b/configs/am335x_libretouch_defconfig
+@@ -35,6 +35,7 @@
+ CONFIG_LOGLEVEL=3
+ CONFIG_SYS_CONSOLE_INFO_QUIET=y
+ CONFIG_ARCH_MISC_INIT=y
++CONFIG_SPL_BOARD_INIT=y
+ CONFIG_SPL_SYS_MALLOC=y
+ CONFIG_SPL_SYS_MALLOC_SIZE=0x800000
+ # CONFIG_SPL_FS_EXT4 is not set

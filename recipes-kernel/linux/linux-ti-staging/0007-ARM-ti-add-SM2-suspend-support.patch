@@ -1,0 +1,165 @@
+From a093f1d2f3d9bb207c734c58a8a0a33234f7255c Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Thu, 30 Jul 2026 22:22:13 +0000
+Subject: [PATCH] ARM: ti: add SM2 suspend support
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/bus/ti-sysc.c          | 19 +++++++++++++
+ drivers/pwm/pwm-omap-dmtimer.c | 51 ++++++++++++++++++++++++++++++++++
+ drivers/soc/ti/wkup_m3_ipc.c   |  9 ++++++
+ 3 files changed, 79 insertions(+)
+
+diff --git a/drivers/bus/ti-sysc.c b/drivers/bus/ti-sysc.c
+index 8da0bbefedfb..af28e5b5a12e 100644
+--- a/drivers/bus/ti-sysc.c
++++ b/drivers/bus/ti-sysc.c
+@@ -24,6 +24,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/reset.h>
+ #include <linux/of_address.h>
+ #include <linux/of_platform.h>
+@@ -157,6 +158,7 @@ struct sysc {
+ 	unsigned int enabled:1;
+ 	unsigned int needs_resume:1;
+ 	unsigned int child_needs_resume:1;
++	unsigned int is_stdout:1;
+ 	struct delayed_work idle_work;
+ 	void (*pre_reset_quirk)(struct sysc *sysc);
+ 	void (*post_reset_quirk)(struct sysc *sysc);
+@@ -717,6 +719,7 @@ static void sysc_check_quirk_stdout(struct sysc *ddata,
+ 	if (np != stdout_path)
+ 		return;
+ 
++	ddata->is_stdout = true;
+ 	ddata->cfg.quirks |= SYSC_QUIRK_NO_IDLE_ON_INIT |
+ 				SYSC_QUIRK_NO_RESET_ON_INIT;
+ }
+@@ -1425,6 +1428,22 @@ static int __maybe_unused sysc_noirq_suspend(struct device *dev)
+ 	if (!ddata->enabled)
+ 		return 0;
+ 
++	/*
++	 * Booting with no_console_suspend means the console keeps printing all
++	 * the way through suspend.  The serial core says so by flagging the
++	 * wakeup path for the port, which the PM core propagates up to us, but
++	 * gating the module here would leave that console driving an unclocked
++	 * target and the next register access would take an external abort --
++	 * reported to the same dead console, so the machine just goes quiet.
++	 *
++	 * Only the console module is spared.  Honouring the wakeup path in
++	 * general would keep every module with a wakeup-enabled child clocked
++	 * across suspend, which is a lot of leakage for devices that can wake
++	 * from the PRCM with their clocks gated.
++	 */
++	if (ddata->is_stdout && device_wakeup_path(dev))
++		return 0;
++
+ 	ddata->needs_resume = 1;
+ 
+ 	return sysc_runtime_suspend(dev);
+diff --git a/drivers/pwm/pwm-omap-dmtimer.c b/drivers/pwm/pwm-omap-dmtimer.c
+index 1858a77401f8..0c4fe8eba27a 100644
+--- a/drivers/pwm/pwm-omap-dmtimer.c
++++ b/drivers/pwm/pwm-omap-dmtimer.c
+@@ -56,12 +56,14 @@
+  * @dm_timer:		Pointer to omap dm timer.
+  * @pdata:		Pointer to omap dm timer ops.
+  * @dm_timer_pdev:	Pointer to omap dm timer platform device
++ * @suspended:		PWM was running when the system suspended
+  */
+ struct pwm_omap_dmtimer_chip {
+ 	/* Mutex to protect pwm apply state */
+ 	struct omap_dm_timer *dm_timer;
+ 	const struct omap_dm_timer_ops *pdata;
+ 	struct platform_device *dm_timer_pdev;
++	bool suspended;
+ };
+ 
+ static inline struct pwm_omap_dmtimer_chip *
+@@ -303,6 +305,54 @@ static const struct pwm_ops pwm_omap_dmtimer_ops = {
+ 	.apply = pwm_omap_dmtimer_apply,
+ };
+ 
++/*
++ * A running PWM holds a runtime PM reference on the dmtimer, because the
++ * counter has to keep toggling the output.  Nothing drops it for system
++ * suspend: pwm_omap_dmtimer_apply() only stops the timer when the PWM is
++ * actually being disabled.
++ *
++ * That reference is a problem.  timer-ti-dm registers a CPU PM notifier per
++ * timer and saves the register context from it on CPU_CLUSTER_PM_ENTER, for
++ * every timer that is neither ALWON nor runtime suspended.  The notifier runs
++ * from cpu_pm_suspend() in the syscore phase, long after ti-sysc has gated the
++ * module in the noirq phase, so the context save reads an unclocked target and
++ * takes an external abort.
++ *
++ * Stop the timer here instead, in the ordinary device phase where the module
++ * is still clocked.  The runtime PM reference goes with it, the timer is
++ * runtime suspended by the time the notifier looks at it, and the context is
++ * saved and restored by the timer's own runtime PM callbacks.
++ */
++static int pwm_omap_dmtimer_suspend(struct device *dev)
++{
++	struct pwm_chip *chip = dev_get_drvdata(dev);
++	struct pwm_omap_dmtimer_chip *omap = to_pwm_omap_dmtimer_chip(chip);
++
++	omap->suspended = pwm_omap_dmtimer_is_enabled(omap);
++	if (omap->suspended)
++		omap->pdata->stop(omap->dm_timer);
++
++	return 0;
++}
++
++static int pwm_omap_dmtimer_resume(struct device *dev)
++{
++	struct pwm_chip *chip = dev_get_drvdata(dev);
++	struct pwm_omap_dmtimer_chip *omap = to_pwm_omap_dmtimer_chip(chip);
++
++	if (!omap->suspended)
++		return 0;
++
++	omap->suspended = false;
++	pwm_omap_dmtimer_start(omap);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(pwm_omap_dmtimer_pm_ops,
++				pwm_omap_dmtimer_suspend,
++				pwm_omap_dmtimer_resume);
++
+ static int pwm_omap_dmtimer_probe(struct platform_device *pdev)
+ {
+ 	struct device_node *np = pdev->dev.of_node;
+@@ -453,6 +503,7 @@ static struct platform_driver pwm_omap_dmtimer_driver = {
+ 	.driver = {
+ 		.name = "omap-dmtimer-pwm",
+ 		.of_match_table = pwm_omap_dmtimer_of_match,
++		.pm = pm_sleep_ptr(&pwm_omap_dmtimer_pm_ops),
+ 	},
+ 	.probe = pwm_omap_dmtimer_probe,
+ 	.remove = pwm_omap_dmtimer_remove,
+diff --git a/drivers/soc/ti/wkup_m3_ipc.c b/drivers/soc/ti/wkup_m3_ipc.c
+index 88f774db9208..aff1b6cf379b 100644
+--- a/drivers/soc/ti/wkup_m3_ipc.c
++++ b/drivers/soc/ti/wkup_m3_ipc.c
+@@ -620,6 +620,15 @@ static int wkup_m3_ipc_probe(struct platform_device *pdev)
+ 	if (!m3_ipc)
+ 		return -ENOMEM;
+ 
++	/*
++	 * Zero is a valid offset into the firmware's data memory, and the
++	 * sentinel it tests for is 0xffff, so the allocation default would
++	 * have it run whatever happens to be at the start of that memory as a
++	 * PMIC I2C sequence on the way into and out of DS0.  Say "no sequence"
++	 * until the scale data, if any, has actually been parsed.
++	 */
++	m3_ipc->volt_scale_offsets = DS_IPC_DEFAULT;
++
+ 	m3_ipc->ipc_mem_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(m3_ipc->ipc_mem_base))
+ 		return PTR_ERR(m3_ipc->ipc_mem_base);

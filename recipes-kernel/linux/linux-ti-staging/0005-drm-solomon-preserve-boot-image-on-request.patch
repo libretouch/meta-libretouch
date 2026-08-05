@@ -1,0 +1,85 @@
+From d06f6bebd08bba65f4bafb7289c0f1892a7f7452 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 31 Jul 2026 06:49:25 +0000
+Subject: [PATCH] drm/solomon: preserve boot image on request
+
+---
+ .../devicetree/bindings/display/solomon,ssd-common.yaml     | 6 ++++++
+ arch/arm/boot/dts/ti/omap/spotty-sm2.dts                    | 3 +++
+ drivers/gpu/drm/solomon/ssd130x.c                           | 5 ++++-
+ drivers/gpu/drm/solomon/ssd130x.h                           | 1 +
+ 4 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml b/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
+index 3e6998481a75..a82991ea7d3c 100644
+--- a/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
++++ b/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
+@@ -36,6 +36,12 @@ properties:
+       Width in pixel of the screen driven by the controller.
+       The default value is controller-dependent.
+ 
++  solomon,keep-boot-image:
++    type: boolean
++    description:
++      Leave the display state established by firmware untouched during probe.
++      The driver initializes the display normally when it is first enabled.
++
+ allOf:
+   - $ref: /schemas/spi/spi-peripheral-props.yaml#
+ 
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+index a301a2cf6f51..c5d2f36ad637 100644
+--- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
++++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+@@ -39,6 +39,7 @@ disp_3v3: oled-power {
+ 		regulator-name = "disp_3v3";
+ 		regulator-min-microvolt = <3300000>;
+ 		regulator-max-microvolt = <3300000>;
++		regulator-boot-on;
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&disp_pwr_pins>;
+ 		gpio = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* disp_pwr, GPIO 87 */
+@@ -394,6 +395,8 @@ oled: ssd1306@0 {
+ 		solomon,height = <96>;
+ 		solomon,com-offset = <32>;
+ 		solomon,page-offset = <0>;
++		/* Keep the bootloader image visible until Linux first updates the panel. */
++		solomon,keep-boot-image;
+ 
+ 		/*
+ 		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
+diff --git a/drivers/gpu/drm/solomon/ssd130x.c b/drivers/gpu/drm/solomon/ssd130x.c
+index bf8224dd90a4..346689127457 100644
+--- a/drivers/gpu/drm/solomon/ssd130x.c
++++ b/drivers/gpu/drm/solomon/ssd130x.c
+@@ -1888,6 +1888,8 @@ static void ssd130x_parse_properties(struct ssd130x_device *ssd130x)
+ 	ssd130x->com_seq = device_property_read_bool(dev, "solomon,com-seq");
+ 	ssd130x->com_lrremap = device_property_read_bool(dev, "solomon,com-lrremap");
+ 	ssd130x->com_invdir = device_property_read_bool(dev, "solomon,com-invdir");
++	ssd130x->keep_boot_image =
++		device_property_read_bool(dev, "solomon,keep-boot-image");
+ 	ssd130x->area_color_enable =
+ 		device_property_read_bool(dev, "solomon,area-color-enable");
+ 	ssd130x->low_power = device_property_read_bool(dev, "solomon,low-power");
+@@ -2054,7 +2056,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
+ 	if (ret)
+ 		return ERR_PTR(ret);
+ 
+-	ssd130x_sanitize_boot_state(ssd130x);
++	if (!ssd130x->keep_boot_image)
++		ssd130x_sanitize_boot_state(ssd130x);
+ 
+ 	bl = devm_backlight_device_register(dev, dev_name(dev), dev, ssd130x,
+ 					    &ssd130xfb_bl_ops, NULL);
+diff --git a/drivers/gpu/drm/solomon/ssd130x.h b/drivers/gpu/drm/solomon/ssd130x.h
+index a4554018bb2a..6b26c22ee84d 100644
+--- a/drivers/gpu/drm/solomon/ssd130x.h
++++ b/drivers/gpu/drm/solomon/ssd130x.h
+@@ -78,6 +78,7 @@ struct ssd130x_device {
+ 	unsigned com_lrremap : 1;
+ 	unsigned com_seq : 1;
+ 	unsigned lookup_table_set : 1;
++	unsigned keep_boot_image : 1;
+ 	unsigned low_power : 1;
+ 	unsigned seg_remap : 1;
+ 	u32 com_offset;

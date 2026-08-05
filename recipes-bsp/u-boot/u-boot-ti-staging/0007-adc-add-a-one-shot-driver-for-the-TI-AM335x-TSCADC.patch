@@ -1,0 +1,263 @@
+From 42f2e9a4d4638a8f465104da3f5696b45c0724c0 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:36:06 +0000
+Subject: [PATCH 07/11] adc: add a one-shot driver for the TI AM335x TSCADC
+
+The AM335x TSCADC has eight general-purpose analogue inputs, and boards
+use them for things U-Boot has to know before it loads anything -- a
+resistor on an input is a common way of telling otherwise identical
+boards apart.  U-Boot has had no driver for the block at all.
+
+This is the general-purpose half of it: no touchscreen, no continuous
+mode, no FIFO threshold interrupts.  A conversion configures step 1 for
+the requested channel with 2x averaging, enables the step, waits for the
+sequencer to go idle and takes the 12-bit sample out of FIFO0.  It binds
+through the ADC uclass, so "adc info" and "adc single" work on it, and
+the ADC clock is divided down to the 3 MHz the block wants from whatever
+the parent clock reports.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/adc/Kconfig         |  11 ++
+ drivers/adc/Makefile        |   1 +
+ drivers/adc/ti-am335x-adc.c | 197 ++++++++++++++++++++++++++++++++++++
+ 3 files changed, 209 insertions(+)
+ create mode 100644 drivers/adc/ti-am335x-adc.c
+
+diff --git a/drivers/adc/Kconfig b/drivers/adc/Kconfig
+index 37235f557a3..1718b0dfcab 100644
+--- a/drivers/adc/Kconfig
++++ b/drivers/adc/Kconfig
+@@ -26,6 +26,17 @@ config ADC_EXYNOS
+ 	  - 12-bit resolution
+ 	  - 600 KSPS of sample rate
+ 
++config ADC_AM335X
++	bool "Enable TI AM335x TSCADC driver"
++	depends on ADC && AM33XX
++	help
++	  Enable one-shot conversions on the eight analogue inputs of the TI
++	  AM335x touchscreen controller/ADC block.
++
++	  The driver uses the standard driver-model ADC API and supports the
++	  generic adc command. It configures one sequencer step at a time and
++	  retrieves the resulting 12-bit sample from FIFO0.
++
+ config ADC_SANDBOX
+ 	bool "Enable Sandbox ADC test driver"
+ 	depends on ADC
+diff --git a/drivers/adc/Makefile b/drivers/adc/Makefile
+index 665a7965412..1ab30af9b24 100644
+--- a/drivers/adc/Makefile
++++ b/drivers/adc/Makefile
+@@ -6,6 +6,7 @@
+ 
+ obj-$(CONFIG_$(PHASE_)ADC) += adc-uclass.o
+ obj-$(CONFIG_ADC_EXYNOS) += exynos-adc.o
++obj-$(CONFIG_ADC_AM335X) += ti-am335x-adc.o
+ obj-$(CONFIG_ADC_SANDBOX) += sandbox.o
+ obj-$(CONFIG_SARADC_ROCKCHIP) += rockchip-saradc.o
+ obj-$(CONFIG_SARADC_MESON) += meson-saradc.o
+diff --git a/drivers/adc/ti-am335x-adc.c b/drivers/adc/ti-am335x-adc.c
+new file mode 100644
+index 00000000000..ab69d93e246
+--- /dev/null
++++ b/drivers/adc/ti-am335x-adc.c
+@@ -0,0 +1,197 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Basic one-shot ADC support for the TI AM335x TSCADC block.
++ */
++
++#include <adc.h>
++#include <clk.h>
++#include <dm.h>
++#include <errno.h>
++#include <asm/io.h>
++#include <linux/bitops.h>
++#include <linux/iopoll.h>
++
++#define AM335X_ADC_CTRL			0x040
++#define AM335X_ADC_FSM			0x044
++#define AM335X_ADC_CLKDIV		0x04c
++#define AM335X_ADC_STEPENABLE		0x054
++#define AM335X_ADC_STEPCONFIG1		0x064
++#define AM335X_ADC_STEPDELAY1		0x068
++#define AM335X_ADC_FIFO0COUNT		0x0e4
++#define AM335X_ADC_FIFO0DATA		0x100
++
++#define AM335X_ADC_CTRL_ENABLE		BIT(0)
++#define AM335X_ADC_CTRL_STEP_ID		BIT(1)
++#define AM335X_ADC_CTRL_STEP_WRITABLE	BIT(2)
++#define AM335X_ADC_FSM_BUSY		BIT(5)
++
++#define AM335X_ADC_STEP1_ENABLE		BIT(1)
++#define AM335X_ADC_STEP_AVG_2		BIT(2)
++#define AM335X_ADC_STEP_INM_ADCREFM	(8 << 15)
++#define AM335X_ADC_STEP_INP(channel)	((channel) << 19)
++#define AM335X_ADC_STEP_DELAY		0x88000018
++
++#define AM335X_ADC_FIFO_DATA_MASK	GENMASK(11, 0)
++#define AM335X_ADC_FIFO_STEP_MASK	GENMASK(19, 16)
++#define AM335X_ADC_FIFO_STEP_SHIFT	16
++
++#define AM335X_ADC_CHANNELS		8
++#define AM335X_ADC_TIMEOUT_US		100000
++#define AM335X_ADC_CLKDIV_3MHZ		7
++
++struct am335x_adc_priv {
++	void __iomem *base;
++	struct clk clk;
++	int active_channel;
++};
++
++static int am335x_adc_wait_idle(struct am335x_adc_priv *priv)
++{
++	u32 val;
++
++	return readl_poll_timeout(priv->base + AM335X_ADC_FSM, val,
++				  !(val & AM335X_ADC_FSM_BUSY),
++				  AM335X_ADC_TIMEOUT_US);
++}
++
++static void am335x_adc_flush_fifo(struct am335x_adc_priv *priv)
++{
++	u32 count = readl(priv->base + AM335X_ADC_FIFO0COUNT);
++
++	while (count--)
++		readl(priv->base + AM335X_ADC_FIFO0DATA);
++}
++
++static int am335x_adc_start_channel(struct udevice *dev, int channel)
++{
++	struct am335x_adc_priv *priv = dev_get_priv(dev);
++	u32 config;
++	int ret;
++
++	if (channel < 0 || channel >= AM335X_ADC_CHANNELS)
++		return -EINVAL;
++
++	ret = am335x_adc_wait_idle(priv);
++	if (ret)
++		return ret;
++
++	writel(0, priv->base + AM335X_ADC_STEPENABLE);
++	am335x_adc_flush_fifo(priv);
++
++	config = AM335X_ADC_STEP_AVG_2 |
++		 AM335X_ADC_STEP_INM_ADCREFM |
++		 AM335X_ADC_STEP_INP(channel);
++	writel(config, priv->base + AM335X_ADC_STEPCONFIG1);
++	writel(AM335X_ADC_STEP_DELAY, priv->base + AM335X_ADC_STEPDELAY1);
++
++	priv->active_channel = channel;
++	writel(AM335X_ADC_STEP1_ENABLE,
++	       priv->base + AM335X_ADC_STEPENABLE);
++
++	return 0;
++}
++
++static int am335x_adc_channel_data(struct udevice *dev, int channel,
++				   unsigned int *data)
++{
++	struct am335x_adc_priv *priv = dev_get_priv(dev);
++	bool found = false;
++	u32 count, sample;
++	int ret;
++
++	if (channel != priv->active_channel)
++		return -EINVAL;
++
++	ret = readl_poll_timeout(priv->base + AM335X_ADC_FIFO0COUNT, count,
++				 count, AM335X_ADC_TIMEOUT_US);
++	if (ret)
++		return ret;
++
++	while (count--) {
++		sample = readl(priv->base + AM335X_ADC_FIFO0DATA);
++		if ((sample & AM335X_ADC_FIFO_STEP_MASK) >>
++		    AM335X_ADC_FIFO_STEP_SHIFT)
++			continue;
++
++		*data = sample & AM335X_ADC_FIFO_DATA_MASK;
++		found = true;
++	}
++
++	writel(0, priv->base + AM335X_ADC_STEPENABLE);
++	priv->active_channel = -1;
++
++	return found ? 0 : -EIO;
++}
++
++static int am335x_adc_stop(struct udevice *dev)
++{
++	struct am335x_adc_priv *priv = dev_get_priv(dev);
++
++	writel(0, priv->base + AM335X_ADC_STEPENABLE);
++	priv->active_channel = -1;
++
++	return 0;
++}
++
++static int am335x_adc_probe(struct udevice *dev)
++{
++	struct am335x_adc_priv *priv = dev_get_priv(dev);
++	int ret;
++
++	ret = clk_get_by_index(dev, 0, &priv->clk);
++	if (ret)
++		return ret;
++
++	ret = clk_enable(&priv->clk);
++	if (ret)
++		return ret;
++
++	writel(0, priv->base + AM335X_ADC_STEPENABLE);
++	writel(AM335X_ADC_CLKDIV_3MHZ, priv->base + AM335X_ADC_CLKDIV);
++	writel(AM335X_ADC_CTRL_STEP_ID | AM335X_ADC_CTRL_STEP_WRITABLE,
++	       priv->base + AM335X_ADC_CTRL);
++	writel(AM335X_ADC_CTRL_STEP_ID | AM335X_ADC_CTRL_STEP_WRITABLE |
++	       AM335X_ADC_CTRL_ENABLE, priv->base + AM335X_ADC_CTRL);
++	priv->active_channel = -1;
++
++	return 0;
++}
++
++static int am335x_adc_of_to_plat(struct udevice *dev)
++{
++	struct adc_uclass_plat *plat = dev_get_uclass_plat(dev);
++	struct am335x_adc_priv *priv = dev_get_priv(dev);
++
++	priv->base = dev_read_addr_ptr(dev);
++	if (priv->base == (void *)FDT_ADDR_T_NONE)
++		return -ENODATA;
++
++	plat->data_mask = AM335X_ADC_FIFO_DATA_MASK;
++	plat->data_format = ADC_DATA_FORMAT_BIN;
++	plat->data_timeout_us = AM335X_ADC_TIMEOUT_US;
++	plat->channel_mask = GENMASK(AM335X_ADC_CHANNELS - 1, 0);
++	plat->vdd_microvolts = 1800000;
++
++	return 0;
++}
++
++static const struct adc_ops am335x_adc_ops = {
++	.start_channel = am335x_adc_start_channel,
++	.channel_data = am335x_adc_channel_data,
++	.stop = am335x_adc_stop,
++};
++
++static const struct udevice_id am335x_adc_ids[] = {
++	{ .compatible = "ti,am3359-tscadc" },
++	{ }
++};
++
++U_BOOT_DRIVER(am335x_adc) = {
++	.name = "am335x-adc",
++	.id = UCLASS_ADC,
++	.of_match = am335x_adc_ids,
++	.ops = &am335x_adc_ops,
++	.probe = am335x_adc_probe,
++	.of_to_plat = am335x_adc_of_to_plat,
++	.priv_auto = sizeof(struct am335x_adc_priv),
++};

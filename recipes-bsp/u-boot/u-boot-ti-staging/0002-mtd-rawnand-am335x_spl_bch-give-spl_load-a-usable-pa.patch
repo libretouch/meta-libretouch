@@ -1,0 +1,60 @@
+From b99632046b6159ae10ca54e3679885fb3104f103 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:35:31 +0000
+Subject: [PATCH 02/11] mtd: rawnand: am335x_spl_bch: give spl_load a usable
+ page size
+
+nand_page_size() returns mtd->writesize, but this driver is the SPL's
+cut-down NAND path and never runs nand_scan_ident(), so writesize is
+still zero.  Nothing in the file noticed, because everything else here
+works from CONFIG_SYS_NAND_PAGE_SIZE.
+
+spl_load() does notice.  It takes this value as its block length, ALIGNs
+the read size to it and divides by it, so a zero turns the bulk read
+into a zero-length one:
+
+    read = info->read(info, offset + image_offset, size, ...);
+    return read < spl_image->size ? -EIO : 0;
+
+The header is read before the block length is set, so it arrives intact
+and the image is parsed correctly -- load address, entry point and size
+all right -- and then the payload read returns nothing and the load
+fails with -EIO.  On an AM335x booting from NAND that is
+
+    Trying to boot from NAND
+    SPL: failed to boot from all boot devices
+
+with a perfectly good U-Boot sitting in the flash.
+
+Fall back to CONFIG_SYS_NAND_PAGE_SIZE when writesize has not been
+filled in.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/mtd/nand/raw/am335x_spl_bch.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/mtd/nand/raw/am335x_spl_bch.c b/drivers/mtd/nand/raw/am335x_spl_bch.c
+index 4b50f351d35..e19bc8512d9 100644
+--- a/drivers/mtd/nand/raw/am335x_spl_bch.c
++++ b/drivers/mtd/nand/raw/am335x_spl_bch.c
+@@ -218,7 +218,18 @@ void nand_init(void)
+ 
+ unsigned int nand_page_size(void)
+ {
+-	return nand_to_mtd(&nand_chip)->writesize;
++	struct mtd_info *m = nand_to_mtd(&nand_chip);
++
++	/*
++	 * This driver is the SPL's cut-down NAND path: it never runs
++	 * nand_scan_ident(), so mtd->writesize is still zero here.  Everything
++	 * else in the file works from CONFIG_SYS_NAND_PAGE_SIZE and never
++	 * noticed, but spl_load() uses this as its block length -- it ALIGNs
++	 * the read size to it and divides by it -- so a zero turns the bulk
++	 * read into a zero-length one and every image load fails with -EIO,
++	 * after the header has already been read correctly.
++	 */
++	return m->writesize ? m->writesize : CONFIG_SYS_NAND_PAGE_SIZE;
+ }
+ 
+ /* Unselect after operation */

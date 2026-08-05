@@ -1,0 +1,63 @@
+From ba17e89f66154adc8dfdc554a00c1d11ea40c009 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:35:31 +0000
+Subject: [PATCH 01/11] am33xx: do not call uart_soft_reset() where it is not
+ compiled
+
+uart_soft_reset() is static and lives inside the
+!CONFIG_IS_ENABLED(SKIP_LOWLEVEL_INIT) block, but board_debug_uart_init()
+sits after that block's #endif and calls it.  In U-Boot proper
+CONFIG_SKIP_LOWLEVEL_INIT is set -- the SPL has already done the work --
+so the definition disappears while the call stays.
+
+Nothing has noticed so far for two reasons.  The call is inside
+"if (xpl_is_first_phase())", which folds to a compile-time false in a
+non-XPL build with CONFIG_SPL, so the body is dead code that is
+type-checked and then discarded; and GCC 13 and earlier accept a call to
+an undeclared function as a warning, synthesising an int-returning
+prototype.  GCC 14 promotes -Wimplicit-function-declaration to an error
+by default, so the same source stops building the moment the toolchain
+moves on.
+
+Give the body the guard its callee already has.  Behaviour is unchanged,
+since that branch could not be reached in such a build anyway.  The
+function itself has to stay defined unconditionally: debug_uart_init()
+calls it without a guard of its own, and dropping it gives an undefined
+reference from drivers/serial/.
+
+Only a defconfig that sets CONFIG_DEBUG_UART_BOARD_INIT on this SoC hits
+this, which is why no upstream board does.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ arch/arm/mach-omap2/am33xx/board.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/arch/arm/mach-omap2/am33xx/board.c b/arch/arm/mach-omap2/am33xx/board.c
+index 4e9ad8935e3..2d2205fb150 100644
+--- a/arch/arm/mach-omap2/am33xx/board.c
++++ b/arch/arm/mach-omap2/am33xx/board.c
+@@ -526,6 +526,16 @@ EVENT_SPY_SIMPLE(EVT_DM_POST_INIT_F, am33xx_dm_post_init);
+ #ifdef CONFIG_DEBUG_UART_BOARD_INIT
+ void board_debug_uart_init(void)
+ {
++	/*
++	 * Bringing the UART up by hand is lowlevel init, so there is nothing to
++	 * do in a build that skips it -- xpl_is_first_phase() is already false
++	 * there.  The guard has to be spelled out even so, because
++	 * uart_soft_reset() is only defined under the same condition and the
++	 * compiler still has to type-check this body before discarding it.
++	 * The function itself stays defined either way: debug_uart_init() calls
++	 * it unconditionally.
++	 */
++#if !CONFIG_IS_ENABLED(SKIP_LOWLEVEL_INIT)
+ 	if (xpl_is_first_phase()) {
+ 		hw_data_init();
+ 		set_uart_mux_conf();
+@@ -535,5 +545,6 @@ void board_debug_uart_init(void)
+ 		/* avoid uart gibberish by allowing the clocks to settle */
+ 		mdelay(50);
+ 	}
++#endif
+ }
+ #endif

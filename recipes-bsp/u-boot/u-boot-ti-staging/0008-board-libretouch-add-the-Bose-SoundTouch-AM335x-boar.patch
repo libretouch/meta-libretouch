@@ -1,0 +1,2251 @@
+From a8967a4db10a9f5e0de36691710abc6cc13b566d Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:36:52 +0000
+Subject: [PATCH 08/11] board: libretouch: add the Bose SoundTouch AM335x
+ boards
+
+These are AM335x boards built around one of two processor modules, SM2
+and SCM, with 128 MB of DDR3, NAND on the GPMC and no SD/MMC.  One
+target, TARGET_AM335X_LIBRETOUCH, serves every product of both modules
+and both ways of starting it: from NAND, and over USB RNDIS from a host,
+which is the only way to recover a board whose flash no longer boots.
+
+Which of the two is running is not a build-time choice.  The BootROM
+says which device it loaded the image from, the SPL latches that (see
+bootinfo.c, and the reset reason with it) and bootcmd branches on it, so
+one pair of binaries covers both.  What differs per machine is packaging
+-- a CH-headered MLO for the ROM's NAND loader, a raw image for its USB
+one -- not the build.
+
+Neither is the product a build-time choice.  A board says what it is in
+two places, and board_late_init() reads both:
+
+  - the processor module, from an eFuse strap in the control module.
+    A single register read with no dependency on anything being up,
+    which is what lets the SPL ask before it has a console -- the two
+    modules route UART3 to different balls, so the very first pin mux
+    already has to know.
+  - the product, from the manufacturing-data record in its own NAND
+    partition, plus (on SCM) a variant resistor on ADC input AIN0.
+
+Those become ${module_type}, ${variant} and the rest, and from them
+${fdtfile}, <variant>_<module_type>.dtb.  Anything the environment
+already carries is left alone, so an operator can override one at the
+prompt; anything missing, unterminated or not printable is not passed
+on, since it reaches the kernel command line.  A variant that cannot be
+established becomes "common", the module's boot-only tree, and the boot
+commands retry with that name when the tree they were pointed at is not
+on the medium -- the case a fallback variant cannot cover, a board that
+names a product this image ships no tree for.
+
+The board directory is its own, not a sub-option of TARGET_AM335X_EVM,
+so there is no board_is_*() chain here and nothing is shared with the
+eight boards that need one.  Everything the EVM asks a board-detect
+EEPROM at run time is answered at compile time, and the pieces that
+answer it are simply absent: no TI_I2C_BOARD_DETECT (there is no such
+EEPROM, and U-Boot proper used to print "ti_i2c_eeprom_init failed" on
+every boot), no cape detection, no ft_board_setup() PHY fixup, and a
+scale_vcores() that does nothing because there is no PMIC on the rail
+the SPL would raise.
+
+Two more things that only reach this board:
+
+  - setup_clocks_for_console() enables UART0/1/2/4/5 and the wkup clock
+    domain, on the assumption the console is UART0.  Here it is UART3
+    in CM_PER's L4LS domain, so an SPL that muxed the console pads had
+    no clock behind them and ran to completion in total silence, which
+    looks exactly like a board that never started.  UART0 is brought up
+    as well so an image can be driven on a BeagleBone-style harness.
+  - enable_basic_clocks() waits on the RTC clock domain and its
+    oscillator.  These boards have no 32.768 kHz crystal, so that is a
+    wait that cannot end -- before there is a console to say so on.
+
+The SPL also muxes the GPMC pads itself.  U-Boot proper is built with
+SKIP_LOWLEVEL_INIT and has no mux.o at all, so it inherits whatever the
+SPL leaves; booting from NAND hides that, because the ROM configures
+those pads before it loads anything, but booting over USB does not --
+and the recovery image is exactly the one that has to read the flash.
+nWP goes to GPIO rather than to the GPMC function so this image can
+drive it: write protect is asserted when the image came out of NAND and
+released otherwise, so only a board recovered over USB can rewrite its
+own bootloader.  That last part is not effective on every board and
+nothing may depend on it yet; see the comment on
+libretouch_nand_write_protect().
+
+The SPL carries only what these boot paths reach: no falcon mode, no
+FIT, no filesystem or block layer (the payload is at a raw NAND offset),
+no I2C or PMIC, no YMODEM, and no CPSW -- SPL_USB_ETHER brings the RNDIS
+gadget up without a PHY, which is what the recovery path uses.  MLO is
+65 KB, which leaves room in the public SRAM download area for its stack
+and BSS.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ arch/arm/dts/Makefile                      |   1 +
+ arch/arm/dts/am335x-libretouch-u-boot.dtsi |  57 ++++
+ arch/arm/dts/am335x-libretouch.dts         | 326 ++++++++++++++++++++
+ arch/arm/mach-omap2/Kconfig                |   1 +
+ arch/arm/mach-omap2/am33xx/Kconfig         |  26 ++
+ arch/arm/mach-omap2/am33xx/clock_am33xx.c  |  34 ++-
+ board/libretouch/am335x/Kconfig            |  15 +
+ board/libretouch/am335x/MAINTAINERS        |  10 +
+ board/libretouch/am335x/Makefile           |  18 ++
+ board/libretouch/am335x/board.c            | 329 ++++++++++++++++++++
+ board/libretouch/am335x/board.h            |  26 ++
+ board/libretouch/am335x/bootinfo.c         | 156 ++++++++++
+ board/libretouch/am335x/libretouch.c       | 330 +++++++++++++++++++++
+ board/libretouch/am335x/libretouch.h       |  85 ++++++
+ board/libretouch/am335x/mux.c              | 128 ++++++++
+ configs/am335x_libretouch_defconfig        | 186 ++++++++++++
+ include/configs/am335x_libretouch.h        | 167 +++++++++++
+ include/configs/libretouch.h               |  70 +++++
+ 18 files changed, 1962 insertions(+), 3 deletions(-)
+ create mode 100644 arch/arm/dts/am335x-libretouch-u-boot.dtsi
+ create mode 100644 arch/arm/dts/am335x-libretouch.dts
+ create mode 100644 board/libretouch/am335x/Kconfig
+ create mode 100644 board/libretouch/am335x/MAINTAINERS
+ create mode 100644 board/libretouch/am335x/Makefile
+ create mode 100644 board/libretouch/am335x/board.c
+ create mode 100644 board/libretouch/am335x/board.h
+ create mode 100644 board/libretouch/am335x/bootinfo.c
+ create mode 100644 board/libretouch/am335x/libretouch.c
+ create mode 100644 board/libretouch/am335x/libretouch.h
+ create mode 100644 board/libretouch/am335x/mux.c
+ create mode 100644 configs/am335x_libretouch_defconfig
+ create mode 100644 include/configs/am335x_libretouch.h
+ create mode 100644 include/configs/libretouch.h
+
+diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
+index da67182b458..55e74cbe923 100644
+--- a/arch/arm/dts/Makefile
++++ b/arch/arm/dts/Makefile
+@@ -414,6 +414,7 @@ dtb-$(CONFIG_AM33XX) += \
+ 	am335x-draco.dtb \
+ 	am335x-evm.dtb \
+ 	am335x-evmsk.dtb \
++	am335x-libretouch.dtb \
+ 	am335x-bonegreen.dtb \
+ 	am335x-bonegreen-eco.dtb \
+ 	am335x-bonegreen-wireless.dtb \
+diff --git a/arch/arm/dts/am335x-libretouch-u-boot.dtsi b/arch/arm/dts/am335x-libretouch-u-boot.dtsi
+new file mode 100644
+index 00000000000..3f2bf2fb00f
+--- /dev/null
++++ b/arch/arm/dts/am335x-libretouch-u-boot.dtsi
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * am335x-libretouch-u-boot.dtsi - U-Boot additions for the SoundTouch boards
++ *
++ * Enables uart3 (console), gpmc (NAND) and both PMIC buses -- i2c1 on SM2,
++ * i2c2 on SCM -- in SPL/U-Boot.
++ */
++
++#include "am33xx-u-boot.dtsi"
++
++/ {
++	chosen {
++		stdout-path = &uart3;
++		bootph-all;
++	};
++};
++
++&uart3 {
++	bootph-all;
++};
++
++&usb0 {
++	dr_mode = "peripheral";
++	bootph-all;
++};
++
++&gpmc {
++	bootph-all;
++};
++
++&elm {
++	bootph-all;
++};
++
++&gpio0 {
++	bootph-all;
++};
++
++&gpio1 {
++	bootph-all;
++};
++
++&gpio2 {
++	bootph-all;
++};
++
++&gpio3 {
++	bootph-all;
++};
++
++&i2c1 {
++	bootph-all;
++};
++
++&i2c2 {
++	bootph-all;
++};
+diff --git a/arch/arm/dts/am335x-libretouch.dts b/arch/arm/dts/am335x-libretouch.dts
+new file mode 100644
+index 00000000000..e02e1cfcde9
+--- /dev/null
++++ b/arch/arm/dts/am335x-libretouch.dts
+@@ -0,0 +1,326 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++
++/*
++ * am335x-libretouch.dts - U-Boot device tree for the Bose SoundTouch boards.
++ *
++ * One tree for every product and both processor modules: U-Boot needs the
++ * console, the NAND it boots from, the USB port it can be recovered over and
++ * the EMAC it can netboot over, and none of those depend on which SoundTouch
++ * this is.  Board peripherals are Linux's business, and its trees are named
++ * per board (<product>-<module>.dts); nothing here has to know.
++ *
++ * The one thing that does differ between the modules is where UART3 lands --
++ * SM2 puts it on SPI0_CS1/MII1_RXD2, SCM on the MMC0 data balls it can spare
++ * for having no SD/MMC at all.  That choice cannot be made in a device tree,
++ * because it has to be made before there is a console to complain on: the SPL
++ * reads the module strap and muxes the right pair itself (enable_uart3_pin_mux()
++ * in board/libretouch/am335x/mux.c).  Both groups are described below for the
++ * record, and &uart3 references neither.
++ *
++ * NAND is wired straight to the GPMC controller on the mainboard rather than
++ * through the module connector, so its pins and its partition map are the same
++ * on every board.
++ */
++
++#include "am33xx.dtsi"
++#include <dt-bindings/clock/am3.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++	model = "Bose SoundTouch (libretouch)";
++	compatible = "libretouch,am335x", "ti,am33xx";
++
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x80000000 0x8000000>; /* 128 MB */
++	};
++
++	chosen {
++		stdout-path = &uart3;
++		tick-timer = &timer2;
++	};
++
++	vbat: fixedregulator0 {
++		compatible = "regulator-fixed";
++		regulator-name = "vbat";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-boot-on;
++	};
++};
++
++&am33xx_pinmux {
++
++	/*
++	 * The console, on each module's own balls.  Neither group is referenced
++	 * by &uart3: the SPL has to mux one of them from the strap before it can
++	 * print, so board code owns this and these are here to document it.
++	 */
++	uart3_pins_sm2: uart3-pins-sm2 {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS1, PIN_INPUT_PULLUP, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD2, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++		>;
++	};
++
++	uart3_pins_scm: uart3-pins-scm {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT1, PIN_INPUT_PULLUP, MUX_MODE3)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT0, PIN_OUTPUT_PULLDOWN, MUX_MODE3)
++		>;
++	};
++
++	/* The PMIC's bus: i2c1 on SM2, i2c2 on SCM. */
++	i2c1_pins: i2c1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_RXD, PIN_INPUT | SLEWCTRL_FAST, MUX_MODE3)
++			AM33XX_PADCONF(AM335X_PIN_UART1_TXD, PIN_INPUT | SLEWCTRL_FAST, MUX_MODE3)
++		>;
++	};
++
++	i2c2_pins: i2c2-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT | SLEWCTRL_SLOW, MUX_MODE3)
++			AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT | SLEWCTRL_SLOW, MUX_MODE3)
++		>;
++	};
++
++	nandflash_pins_s0: nandflash-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD0, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD1, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD2, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD3, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD4, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD5, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD6, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD7, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WAIT0, PIN_INPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN0, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_ADVN_ALE, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_OEN_REN, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WEN, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN0_CLE, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++
++	usb0_pins: usb0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB0_DRVVBUS, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++
++	usb1_pins: usb1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB1_DRVVBUS, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++
++	cpsw_default: cpsw-default-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_CRS, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD1, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_RMII1_REF_CLK, PIN_INPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	davinci_mdio_default: davinci-mdio-default-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLUP | SLEWCTRL_FAST, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_OUTPUT_PULLUP, MUX_MODE0)
++		>;
++	};
++};
++
++/*
++ * The console.  No pinctrl: which balls carry it depends on the processor
++ * module, so board code muxes it from the strap -- see the pin groups above.
++ */
++&uart3 {
++	current-speed = <115200>;
++	status = "okay";
++};
++
++/*
++ * Both PMIC buses.  U-Boot never talks to the TPS65910 on these boards --
++ * scale_vcores() leaves the rails alone -- so describing the bus the other
++ * module uses costs nothing and saves a per-module tree.
++ */
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_pins>;
++	status = "okay";
++	clock-frequency = <100000>;
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_pins>;
++	status = "okay";
++	clock-frequency = <100000>;
++};
++
++&elm {
++	status = "okay";
++};
++
++&tscadc {
++	clocks = <&l4_wkup_clkctrl AM3_L4_WKUP_ADC_TSC_CLKCTRL 0>;
++	clock-names = "fck";
++	status = "okay";
++};
++
++/*
++ * NAND, with the device's own partition map.  Same geometry and same names as
++ * the SM2 tree: this flash hangs off the mainboard, not the module.
++ */
++&gpmc {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&nandflash_pins_s0>;
++	ranges = <0 0 0x08000000 0x10000000>;	/* CS0: NAND */
++	nand@0,0 {
++		reg = <0 0 4>;
++		compatible = "ti,omap2-nand";
++		ti,nand-ecc-opt = "bch8";
++		ti,elm-id = <&elm>;
++		nand-bus-width = <8>;
++		gpmc,device-width = <1>;
++		gpmc,sync-clk-ps = <0>;
++		gpmc,cs-on-ns = <0>;
++		gpmc,cs-rd-off-ns = <30>;
++		gpmc,cs-wr-off-ns = <30>;
++		gpmc,adv-on-ns = <0>;
++		gpmc,adv-rd-off-ns = <30>;
++		gpmc,adv-wr-off-ns = <30>;
++		gpmc,we-on-ns = <0>;
++		gpmc,we-off-ns = <20>;
++		gpmc,oe-on-ns = <0>;
++		gpmc,oe-off-ns = <20>;
++		gpmc,access-ns = <30>;
++		gpmc,rd-cycle-ns = <30>;
++		gpmc,wr-cycle-ns = <30>;
++		gpmc,bus-turnaround-ns = <0>;
++		gpmc,cycle2cycle-delay-ns = <0>;
++		gpmc,clk-activation-ns = <0>;
++		gpmc,wr-access-ns = <30>;
++		gpmc,wr-data-mux-bus-ns = <0>;
++
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		partition@0 {
++			label = "NAND.SPL";
++			reg = <0x00 0x20000>;
++		};
++		partition@1 {
++			label = "NAND.SPL.backup1";
++			reg = <0x20000 0x20000>;
++		};
++		partition@2 {
++			label = "NAND.SPL.backup2";
++			reg = <0x40000 0x20000>;
++		};
++		partition@3 {
++			label = "NAND.SPL.backup3";
++			reg = <0x60000 0x20000>;
++		};
++		partition@4 {
++			label = "NAND.U-Boot";
++			reg = <0x80000 0x1e0000>;
++		};
++		partition@5 {
++			label = "NAND.U-Boot-Env";
++			reg = <0x260000 0x20000>;
++		};
++		partition@6 {
++			label = "NAND.Kernel-Ping";
++			reg = <0x280000 0x500000>;
++		};
++		partition@7 {
++			label = "NAND.Kernel-Pong";
++			reg = <0x780000 0x500000>;
++		};
++		partition@8 {
++			label = "NAND.File-System-Ping";
++			reg = <0xc80000 0x6000000>;
++		};
++		partition@9 {
++			label = "NAND.File-System-Pong";
++			reg = <0x6c80000 0x6000000>;
++		};
++		partition@10 {
++			label = "NAND.Persistent-Storage";
++			reg = <0xcc80000 0x2600000>;
++		};
++		partition@11 {
++			label = "NAND.Update-Staging";
++			reg = <0xf280000 0xb80000>;
++		};
++		partition@12 {
++			label = "NAND.Manufacturing-Data";
++			reg = <0xfe00000 0x40000>;
++		};
++	};
++};
++
++/*
++ * The EMAC, the netboot path that does not go through the USB gadget.  Only
++ * the SM2 boards are known to wire the RMII PHY up; on SCM the driver finds
++ * no PHY and the boot falls back to RNDIS, which is what it uses anyway.
++ */
++&mac {
++	pinctrl-names = "default";
++	pinctrl-0 = <&cpsw_default>;
++	status = "okay";
++};
++
++&davinci_mdio {
++	pinctrl-names = "default";
++	pinctrl-0 = <&davinci_mdio_default>;
++
++	ethphy0: ethernet-phy@0 {
++		reg = <0>;
++	};
++};
++
++&cpsw_emac0 {
++	phy-handle = <&ethphy0>;
++	phy-mode = "rmii";
++};
++
++/*
++ * usb0 carries the micro-B service port and the USB-A socket through an
++ * external mux, on both modules.  A gadget here, which is what the RNDIS
++ * recovery boot needs; nothing in U-Boot switches the mux to host.
++ *
++ * usb1 is a second controller SM2 leaves unused and every SCM board enables --
++ * on SCM it goes to the BCO co-processor.  Described, left in host mode, and
++ * otherwise untouched: U-Boot boots from neither.
++ */
++&usb0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb0_pins>;
++	dr_mode = "peripheral";
++};
++
++&usb1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb1_pins>;
++	dr_mode = "host";
++};
++
++&sham {
++	status = "okay";
++};
++
++&aes {
++	status = "okay";
++};
+diff --git a/arch/arm/mach-omap2/Kconfig b/arch/arm/mach-omap2/Kconfig
+index c07dd68e6ce..6d8d4c32efc 100644
+--- a/arch/arm/mach-omap2/Kconfig
++++ b/arch/arm/mach-omap2/Kconfig
+@@ -170,6 +170,7 @@ source "board/siemens/pxm2/Kconfig"
+ source "board/siemens/rut/Kconfig"
+ source "board/ti/am43xx/Kconfig"
+ source "board/ti/am335x/Kconfig"
++source "board/libretouch/am335x/Kconfig"
+ source "board/compulab/cm_t43/Kconfig"
+ source "board/phytec/phycore_am335x_r2/Kconfig"
+ 
+diff --git a/arch/arm/mach-omap2/am33xx/Kconfig b/arch/arm/mach-omap2/am33xx/Kconfig
+index 46abf070f9d..d619cfdad16 100644
+--- a/arch/arm/mach-omap2/am33xx/Kconfig
++++ b/arch/arm/mach-omap2/am33xx/Kconfig
+@@ -7,6 +7,32 @@ config AM33XX_CHILISOM
+ choice
+ 	prompt "AM33xx board select"
+ 
++config TARGET_AM335X_LIBRETOUCH
++	bool "Support the Bose SoundTouch (LibreTouch) AM335x boards"
++	select BOARD_LATE_INIT
++	select DM
++	select DM_GPIO
++	select DM_SERIAL
++	imply CMD_DM
++	imply SPL_DM
++	imply SPL_DM_SEQ_ALIAS
++	imply SPL_ENV_SUPPORT
++	imply SPL_GPIO
++	imply SPL_LIBCOMMON_SUPPORT
++	imply SPL_LIBGENERIC_SUPPORT
++	imply SPL_NAND_SUPPORT
++	imply SPL_OF_LIBFDT
++	imply SPL_POWER
++	imply SPL_SEPARATE_BSS
++	imply SPL_SERIAL
++	imply SPL_SYS_MALLOC_SIMPLE
++	imply SPL_WATCHDOG
++	help
++	  Support for the Bose SoundTouch family: one image for every product
++	  and both processor modules (SM2 and SCM).  These boards carry no TI
++	  board-detect EEPROM and no PMIC the SPL scales, so none of the EVM's
++	  run-time board detection applies to them.
++
+ config TARGET_AM335X_EVM
+ 	bool "Support am335x_evm"
+ 	select BOARD_LATE_INIT
+diff --git a/arch/arm/mach-omap2/am33xx/clock_am33xx.c b/arch/arm/mach-omap2/am33xx/clock_am33xx.c
+index c33d974dccd..d12ced51d6d 100644
+--- a/arch/arm/mach-omap2/am33xx/clock_am33xx.c
++++ b/arch/arm/mach-omap2/am33xx/clock_am33xx.c
+@@ -153,6 +153,15 @@ const struct dpll_params *get_dpll_per_params(void)
+ 
+ void setup_clocks_for_console(void)
+ {
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	/* Bring up the clock domains in the order the UART3 console needs. */
++	clrsetbits_le32((void *)(CM_PER + 0x400), CD_CLKCTRL_CLKTRCTRL_MASK,
++			CD_CLKCTRL_CLKTRCTRL_SW_WKUP <<
++			CD_CLKCTRL_CLKTRCTRL_SHIFT);
++	clrsetbits_le32(&cmper->l4hsclkstctrl, CD_CLKCTRL_CLKTRCTRL_MASK,
++			CD_CLKCTRL_CLKTRCTRL_SW_WKUP <<
++			CD_CLKCTRL_CLKTRCTRL_SHIFT);
++#else
+ 	clrsetbits_le32(&cmwkup->wkclkstctrl, CD_CLKCTRL_CLKTRCTRL_MASK,
+ 			CD_CLKCTRL_CLKTRCTRL_SW_WKUP <<
+ 			CD_CLKCTRL_CLKTRCTRL_SHIFT);
+@@ -160,20 +169,34 @@ void setup_clocks_for_console(void)
+ 	clrsetbits_le32(&cmper->l4hsclkstctrl, CD_CLKCTRL_CLKTRCTRL_MASK,
+ 			CD_CLKCTRL_CLKTRCTRL_SW_WKUP <<
+ 			CD_CLKCTRL_CLKTRCTRL_SHIFT);
++#endif
+ 
++#ifdef CONFIG_TARGET_AM335X_LIBRETOUCH
++	/*
++	 * UART3 is the console on every SoundTouch board, and generic
++	 * AM33xx does not enable its clock -- it enables UART0/1/2/4/5,
++	 * on the assumption the console is UART0.  UART0 is enabled here
++	 * as well so the recovery image can also be driven on a
++	 * BeagleBone-style harness.
++	 */
+ 	clrsetbits_le32(&cmwkup->wkup_uart0ctrl,
+ 			MODULE_CLKCTRL_MODULEMODE_MASK,
+ 			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
+ 			MODULE_CLKCTRL_MODULEMODE_SHIFT);
+-	clrsetbits_le32(&cmper->uart1clkctrl,
++	clrsetbits_le32(&cmper->uart3clkctrl,
+ 			MODULE_CLKCTRL_MODULEMODE_MASK,
+ 			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
+ 			MODULE_CLKCTRL_MODULEMODE_SHIFT);
+-	clrsetbits_le32(&cmper->uart2clkctrl,
++#else
++	clrsetbits_le32(&cmwkup->wkup_uart0ctrl,
+ 			MODULE_CLKCTRL_MODULEMODE_MASK,
+ 			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
+ 			MODULE_CLKCTRL_MODULEMODE_SHIFT);
+-	clrsetbits_le32(&cmper->uart3clkctrl,
++	clrsetbits_le32(&cmper->uart1clkctrl,
++			MODULE_CLKCTRL_MODULEMODE_MASK,
++			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
++			MODULE_CLKCTRL_MODULEMODE_SHIFT);
++	clrsetbits_le32(&cmper->uart2clkctrl,
+ 			MODULE_CLKCTRL_MODULEMODE_MASK,
+ 			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
+ 			MODULE_CLKCTRL_MODULEMODE_SHIFT);
+@@ -185,6 +208,7 @@ void setup_clocks_for_console(void)
+ 			MODULE_CLKCTRL_MODULEMODE_MASK,
+ 			MODULE_CLKCTRL_MODULEMODE_SW_EXPLICIT_EN <<
+ 			MODULE_CLKCTRL_MODULEMODE_SHIFT);
++#endif
+ }
+ 
+ void enable_basic_clocks(void)
+@@ -196,7 +220,9 @@ void enable_basic_clocks(void)
+ 		&cmper->l4lsclkstctrl,
+ 		&cmwkup->wkclkstctrl,
+ 		&cmper->emiffwclkctrl,
++#if !defined(CONFIG_TARGET_AM335X_LIBRETOUCH)
+ 		&cmrtc->clkstctrl,
++#endif
+ 		0
+ 	};
+ 
+@@ -222,7 +248,9 @@ void enable_basic_clocks(void)
+ 		&cmper->i2c2clkctrl,
+ 		&cmper->cpgmac0clkctrl,
+ 		&cmper->spi0clkctrl,
++#if !defined(CONFIG_TARGET_AM335X_LIBRETOUCH)
+ 		&cmrtc->rtcclkctrl,
++#endif
+ 		&cmper->usb0clkctrl,
+ 		&cmper->emiffwclkctrl,
+ 		&cmper->emifclkctrl,
+diff --git a/board/libretouch/am335x/Kconfig b/board/libretouch/am335x/Kconfig
+new file mode 100644
+index 00000000000..112b7b74afd
+--- /dev/null
++++ b/board/libretouch/am335x/Kconfig
+@@ -0,0 +1,15 @@
++if TARGET_AM335X_LIBRETOUCH
++
++config SYS_BOARD
++	default "am335x"
++
++config SYS_VENDOR
++	default "libretouch"
++
++config SYS_SOC
++	default "am33xx"
++
++config SYS_CONFIG_NAME
++	default "am335x_libretouch"
++
++endif
+diff --git a/board/libretouch/am335x/MAINTAINERS b/board/libretouch/am335x/MAINTAINERS
+new file mode 100644
+index 00000000000..1a1b027f6d8
+--- /dev/null
++++ b/board/libretouch/am335x/MAINTAINERS
+@@ -0,0 +1,10 @@
++AM335X LIBRETOUCH BOARD
++M:	Bernhard Seibold <mail@bernhard-seibold.de>
++S:	Maintained
++F:	board/libretouch/am335x/
++F:	include/configs/am335x_libretouch.h
++F:	include/configs/libretouch.h
++F:	configs/am335x_libretouch_defconfig
++F:	arch/arm/dts/am335x-libretouch.dts
++F:	arch/arm/dts/am335x-libretouch-u-boot.dtsi
++F:	drivers/adc/ti-am335x-adc.c
+diff --git a/board/libretouch/am335x/Makefile b/board/libretouch/am335x/Makefile
+new file mode 100644
+index 00000000000..216ad1e6211
+--- /dev/null
++++ b/board/libretouch/am335x/Makefile
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: GPL-2.0+
++#
++# Makefile
++#
++# Copyright (C) 2011 Texas Instruments Incorporated - https://www.ti.com/
++
++ifeq ($(CONFIG_$(XPL_)SKIP_LOWLEVEL_INIT),)
++obj-y	:= mux.o
++endif
++
++obj-y	+= board.o bootinfo.o
++
++# Bose SoundTouch board identity: the module strap and the manufacturing-data
++# record.  U-Boot proper only -- the SPL has neither an environment to publish
++# it into nor the room to read NAND for it.
++ifndef CONFIG_XPL_BUILD
++obj-y	+= libretouch.o
++endif
+diff --git a/board/libretouch/am335x/board.c b/board/libretouch/am335x/board.c
+new file mode 100644
+index 00000000000..8837f5beb2b
+--- /dev/null
++++ b/board/libretouch/am335x/board.c
+@@ -0,0 +1,329 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * board.c
++ *
++ * Board functions for the Bose SoundTouch (LibreTouch) AM335x boards.
++ *
++ * One image serves every product and both processor modules.  There is no
++ * board-detect EEPROM on any of them and none of the run-time board_is_*()
++ * branching the AM335x EVM needs: the DDR3 part, the DPLL it runs at and the
++ * absence of a PMIC the SPL may scale are the same across the whole family.
++ * The one thing that does vary is which processor module is fitted, and that
++ * is a strap the SoC reports -- see libretouch_module_is_sm2().
++ *
++ * Copyright (C) 2011, Texas Instruments, Incorporated - https://www.ti.com/
++ */
++
++#include <config.h>
++#include <dm.h>
++#include <env.h>
++#include <errno.h>
++#include <init.h>
++#include <net.h>
++#include <serial.h>
++#include <spl.h>
++#include <asm/arch/cpu.h>
++#include <asm/arch/hardware.h>
++#include <asm/arch/omap.h>
++#include <asm/arch/ddr_defs.h>
++#include <asm/arch/clock.h>
++#include <asm/arch/gpio.h>
++#include <asm/arch/sys_proto.h>
++#include <asm/arch/mem.h>
++#include <asm/arch/mux.h>
++#include <asm/global_data.h>
++#include <asm/io.h>
++#include <asm/emif.h>
++#include <linux/compiler.h>
++#include <watchdog.h>
++#include "board.h"
++#include "libretouch.h"
++
++DECLARE_GLOBAL_DATA_PTR;
++
++static struct ctrl_dev *cdev = (struct ctrl_dev *)CTRL_DEVICE_BASE;
++
++#if !CONFIG_IS_ENABLED(SKIP_LOWLEVEL_INIT)
++
++/* DDR3 timing values for the Micron MT41J128M DDR3 fitted on this board. */
++static const struct ddr_data ddr3_libretouch_data = {
++	.datardsratio0 = 0x36,
++	.datawdsratio0 = 0xb8,
++	.datafwsratio0 = 0xf6,
++	.datawrsratio0 = 0xf9,
++};
++
++static const struct cmd_control ddr3_libretouch_cmd_ctrl_data = {
++	.cmd0iclkout = 0x1,
++	.cmd1iclkout = 0x1,
++	.cmd2iclkout = 0x1,
++};
++
++static const struct emif_regs ddr3_libretouch_emif_reg_data = {
++	.sdram_config = 0x61c04ab2,
++	.ref_ctrl = 0x1000049d,
++	.sdram_tim1 = 0x0888a39b,
++	.sdram_tim2 = 0x26337fda,
++	.sdram_tim3 = 0x501f830f,
++	.zq_config = 0x50074be4,
++	.emif_ddr_phy_ctlr_1 = 0x00100006,
++};
++
++/*
++ * The DDR IO control values.  These are the MT47H128M16RT25E ones, i.e. the
++ * DDR2 defaults rather than the DDR3 part's, and they are what this board has
++ * been brought up and tested with.  Do not "correct" them to a DDR3 value
++ * without measuring: this register set is what the SPL gets memory up with,
++ * before it can print a word about having failed.
++ */
++static const struct ctrl_ioregs ioregs = {
++	.cm0ioctl		= MT47H128M16RT25E_IOCTRL_VALUE,
++	.cm1ioctl		= MT47H128M16RT25E_IOCTRL_VALUE,
++	.cm2ioctl		= MT47H128M16RT25E_IOCTRL_VALUE,
++	.dt0ioctl		= MT47H128M16RT25E_IOCTRL_VALUE,
++	.dt1ioctl		= MT47H128M16RT25E_IOCTRL_VALUE,
++};
++
++const struct dpll_params *get_dpll_ddr_params(void)
++{
++	return &dpll_ddr3_303MHz[get_sys_clk_index()];
++}
++
++const struct dpll_params *get_dpll_mpu_params(void)
++{
++	int ind = get_sys_clk_index();
++
++	switch (am335x_get_efuse_mpu_max_freq(cdev)) {
++	case MPUPLL_M_1000:
++		return &dpll_mpu_opp[ind][5];
++	case MPUPLL_M_800:
++		return &dpll_mpu_opp[ind][4];
++	case MPUPLL_M_720:
++		return &dpll_mpu_opp[ind][3];
++	case MPUPLL_M_600:
++		return &dpll_mpu_opp[ind][2];
++	case MPUPLL_M_500:
++		return &dpll_mpu_opp100;
++	case MPUPLL_M_300:
++		return &dpll_mpu_opp[ind][0];
++	}
++
++	return &dpll_mpu_opp[ind][0];
++}
++
++void gpi2c_init(void)
++{
++	/* When needed to be invoked prior to BSS initialization */
++	static bool first_time = true;
++
++	if (first_time) {
++		enable_i2c0_pin_mux();
++		first_time = false;
++	}
++}
++
++/*
++ * Nothing to scale.  These boards have no PMIC on the rail the SPL would
++ * raise, so the MPU runs at whatever OPP the eFuse says it may and the
++ * voltages stay where the hardware brought them up.
++ */
++void scale_vcores(void)
++{
++}
++
++void set_uart_mux_conf(void)
++{
++	/*
++	 * UART3 is the console on every SoundTouch board.  UART0 is brought up
++	 * as well, unconditionally, so that one image can also be driven on a
++	 * BeagleBone-style harness -- it costs two pad writes and it is the
++	 * only console some development setups have.
++	 *
++	 * The write ahead of them ungates the PER DPLL's DCO output
++	 * (CM_CLKDCOLDO_DPLL_PER) before either pair of pads is muxed.
++	 */
++	writel(0x300, &cmwkup->clkdcoldodpllper);
++	enable_uart0_pin_mux();
++	enable_uart3_pin_mux();
++}
++
++void set_mux_conf_regs(void)
++{
++	/*
++	 * The first board hook the SPL reaches after save_omap_boot_params():
++	 * board_init_f() runs early_system_init() before board_early_init_f().
++	 * Take the ROM's copy of how we booted before anything overwrites the
++	 * pointer to it.
++	 */
++	if (IS_ENABLED(CONFIG_XPL_BUILD))
++		libretouch_bootinfo_latch();
++
++	enable_board_pin_mux();
++}
++
++void sdram_init(void)
++{
++	config_ddr(303, &ioregs, &ddr3_libretouch_data,
++		   &ddr3_libretouch_cmd_ctrl_data,
++		   &ddr3_libretouch_emif_reg_data, 0);
++}
++#endif	/* !SKIP_LOWLEVEL_INIT */
++
++/*
++ * NAND write protect.  GPMC_WPn is muxed to gpio0_31 (mode 7) and is active
++ * low, so clearing the bit protects the flash and setting it releases it.
++ * Driven with the registers rather than the GPIO uclass because this also has
++ * to work before the driver model is up.
++ *
++ * NOT EFFECTIVE ON spotty_sm2, and do not rely on it anywhere until it has
++ * been checked on the board in question.  With the pad in mode 7 (verified,
++ * conf_gpmc_wpn reads 0x17), the GPIO output enabled and the bit driven low,
++ * "nand erase" still completes -- and gpio0_31 does not read back the level it
++ * is being driven to, so the ball does not appear to follow the GPIO at all.
++ * Either WP# is not routed to it on this board or it is strapped.  The code is
++ * kept because it is right for a board that does route it, and because it
++ * costs nothing; the caller must not assume the flash is actually protected.
++ */
++#define GPIO0_BASE		0x44e07000
++#define GPIO_OE			0x134
++#define GPIO_CLEARDATAOUT	0x190
++#define GPIO_SETDATAOUT		0x194
++#define NAND_WP_GPIO		BIT(31)		/* gpio0_31 */
++
++/* conf_gpmc_wpn, control module pad registers.  Mode 7 is the GPIO. */
++#define CONF_GPMC_WPN		0x44e10878
++#define CONF_GPMC_WPN_GPIO	(MODE(7) | PULLUP_EN)
++
++void libretouch_nand_write_protect(bool protect)
++{
++	/*
++	 * Claim the pad here rather than relying on the mux the SPL left
++	 * behind.  U-Boot proper is built with SKIP_LOWLEVEL_INIT and has no
++	 * mux.o of its own, so whatever it inherits is easy to lose track of --
++	 * and on the NAND path something does put this pad back to the GPMC
++	 * function, which leaves the GPIO driving nothing.  The GPMC does not
++	 * need it: U-Boot's NAND driver never asks the controller to drive
++	 * write protect, and Linux muxes the pad to suit itself.
++	 */
++	writel(CONF_GPMC_WPN_GPIO, CONF_GPMC_WPN);
++
++	clrbits_le32(GPIO0_BASE + GPIO_OE, NAND_WP_GPIO);
++	writel(NAND_WP_GPIO,
++	       GPIO0_BASE + (protect ? GPIO_CLEARDATAOUT : GPIO_SETDATAOUT));
++}
++
++#ifdef CONFIG_SPL_OS_BOOT
++int spl_start_uboot(void)
++{
++#ifdef CONFIG_SPL_SERIAL
++	/* break into full u-boot on 'c' */
++	if (serial_tstc() && serial_getc() == 'c')
++		return 1;
++#endif
++
++#ifdef CONFIG_SPL_ENV_SUPPORT
++	env_init();
++	env_load();
++	if (env_get_yesno("boot_os") != 1)
++		return 1;
++#endif
++
++	return 0;
++}
++#endif
++
++/*
++ * Basic board specific setup.  Pinmux has been handled already.
++ */
++int board_init(void)
++{
++#if defined(CONFIG_HW_WATCHDOG)
++	hw_watchdog_init();
++#endif
++
++	gd->bd->bi_boot_params = CFG_SYS_SDRAM_BASE + 0x100;
++#if defined(CONFIG_MTD_RAW_NAND)
++	gpmc_init();
++	/*
++	 * Protect the flash we are running out of.  A board booted from NAND
++	 * has no business rewriting its own bootloader; one booted over USB
++	 * RNDIS is the recovery image, and rewriting it is the entire point.
++	 * GPIO0's clock is up by now -- prcm_init() ran in board_early_init_f().
++	 */
++	libretouch_nand_write_protect(libretouch_booted_from_nand());
++#endif
++
++	return 0;
++}
++
++#if defined(CONFIG_BOARD_LATE_INIT) && !defined(CONFIG_XPL_BUILD)
++int board_late_init(void)
++{
++	uint8_t mac_addr[6];
++	uint32_t mac_hi, mac_lo;
++
++	/* try reading mac address from efuse */
++	mac_lo = readl(&cdev->macid0l);
++	mac_hi = readl(&cdev->macid0h);
++	mac_addr[0] = mac_hi & 0xFF;
++	mac_addr[1] = (mac_hi & 0xFF00) >> 8;
++	mac_addr[2] = (mac_hi & 0xFF0000) >> 16;
++	mac_addr[3] = (mac_hi & 0xFF000000) >> 24;
++	mac_addr[4] = mac_lo & 0xFF;
++	mac_addr[5] = (mac_lo & 0xFF00) >> 8;
++
++	if (!env_get("ethaddr")) {
++		printf("<ethaddr> not set. Validating first E-fuse MAC\n");
++
++		if (is_valid_ethaddr(mac_addr))
++			eth_env_set_enetaddr("ethaddr", mac_addr);
++	}
++
++	mac_lo = readl(&cdev->macid1l);
++	mac_hi = readl(&cdev->macid1h);
++	mac_addr[0] = mac_hi & 0xFF;
++	mac_addr[1] = (mac_hi & 0xFF00) >> 8;
++	mac_addr[2] = (mac_hi & 0xFF0000) >> 16;
++	mac_addr[3] = (mac_hi & 0xFF000000) >> 24;
++	mac_addr[4] = mac_lo & 0xFF;
++	mac_addr[5] = (mac_lo & 0xFF00) >> 8;
++
++	if (!env_get("eth1addr")) {
++		if (is_valid_ethaddr(mac_addr))
++			eth_env_set_enetaddr("eth1addr", mac_addr);
++	}
++
++	/*
++	 * Publish the SoundTouch board's identity -- module strap plus the
++	 * manufacturing-data record in NAND -- so the boot commands can name
++	 * its device tree.  Last, because it wants the environment and NAND
++	 * both up, and because the line it prints is the useful one to see at
++	 * the end of the banner.
++	 */
++	libretouch_setup_env();
++
++	/*
++	 * And how we got here.  Worth a line of banner: the two boot paths are
++	 * otherwise hard to tell apart once U-Boot is up, and the reset reason
++	 * is the only thing that distinguishes a power-on from a watchdog bite.
++	 */
++	{
++		char reasons[48];
++
++		env_set("boot_device", libretouch_boot_device_name());
++		env_set("reset_reason",
++			libretouch_reset_reason_name(reasons, sizeof(reasons)));
++		printf("Boot:  from %s, reset %s\n",
++		       libretouch_boot_device_name(), reasons);
++	}
++
++	return 0;
++}
++#endif
++
++#ifdef CONFIG_SPL_LOAD_FIT
++int board_fit_config_name_match(const char *name)
++{
++	return strcmp(name, "am335x-libretouch") ? -1 : 0;
++}
++#endif
+diff --git a/board/libretouch/am335x/board.h b/board/libretouch/am335x/board.h
+new file mode 100644
+index 00000000000..63eee7f255f
+--- /dev/null
++++ b/board/libretouch/am335x/board.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * board.h
++ *
++ * Bose SoundTouch (LibreTouch) AM335x boards.
++ *
++ * Copyright (C) 2011, Texas Instruments, Incorporated - https://www.ti.com/
++ */
++
++#ifndef _BOARD_H_
++#define _BOARD_H_
++
++/*
++ * The pin mux entry points the SPL calls before it has a console.  There is no
++ * board_is_*() family here: this board directory is built for exactly one
++ * board, so every question the AM335x EVM answers at run time from a
++ * board-detect EEPROM is already answered at compile time.  The one thing that
++ * does vary -- which processor module is fitted -- is a strap the SoC itself
++ * reports, and libretouch_module_is_sm2() reads it.
++ */
++void enable_uart0_pin_mux(void);
++void enable_uart3_pin_mux(void);
++void enable_i2c0_pin_mux(void);
++void enable_board_pin_mux(void);
++
++#endif
+diff --git a/board/libretouch/am335x/bootinfo.c b/board/libretouch/am335x/bootinfo.c
+new file mode 100644
+index 00000000000..3279e55b9c0
+--- /dev/null
++++ b/board/libretouch/am335x/bootinfo.c
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * bootinfo.c
++ *
++ * What the BootROM says about how this boot started: which device the image
++ * came from, and what reset led to it.
++ *
++ * The ROM branches to the SPL with r0 pointing at its Booting Parameters
++ * structure (AM335x TRM, Table 26-41).  Two of its fields are interesting:
++ * the code of the device booted from, and a bit mask of the reset reasons --
++ * which the ROM never clears, so a warm reset still shows the cold-reset bit
++ * from the power-on that preceded it.
++ *
++ * U-Boot proper cannot read that structure.  save_boot_params() runs in every
++ * stage and stores r0 to the same scratch word, so by the time U-Boot proper
++ * is running the pointer the ROM left has been overwritten with whatever the
++ * SPL happened to jump with.  The SPL therefore copies the two bytes it cares
++ * about into a record of our own, in a part of the SRAM scratch area nothing
++ * else uses, and both stages read that.
++ */
++
++#include <config.h>
++#include <asm/arch/omap.h>
++#include <asm/arch/spl.h>
++#include <asm/io.h>
++#include <asm/omap_common.h>
++#include <linux/string.h>
++#include <linux/types.h>
++#include "libretouch.h"
++
++/*
++ * Our handoff record.  The TI board-EEPROM cache owns
++ * SRAM_SCRATCH_SPACE_ADDR + 0x28 .. + 0x200; the rest of the kilobyte is
++ * free, and this board has no board-detect EEPROM to cache anyway.
++ */
++#define LIBRETOUCH_BOOTINFO_ADDR	(SRAM_SCRATCH_SPACE_ADDR + 0x200)
++#define LIBRETOUCH_BOOTINFO_MAGIC	0x4c544249	/* "LTBI" */
++
++struct libretouch_bootinfo {
++	u32 magic;
++	u8 boot_device;
++	u8 reset_reason;
++	u8 reserved[2];
++};
++
++/*
++ * Latch the ROM's answer.  Called from the SPL only, and only after
++ * save_omap_boot_params() has run -- board_init_f() does early_system_init()
++ * before board_early_init_f(), so set_mux_conf_regs() is the first board hook
++ * where the pointer is still the ROM's.
++ */
++void libretouch_bootinfo_latch(void)
++{
++	struct libretouch_bootinfo *info =
++		(struct libretouch_bootinfo *)LIBRETOUCH_BOOTINFO_ADDR;
++	const struct omap_boot_parameters *params;
++	u32 ptr = readl(OMAP_SRAM_SCRATCH_BOOT_PARAMS);
++
++	info->magic = 0;
++
++	if (ptr < NON_SECURE_SRAM_START || ptr > NON_SECURE_SRAM_END)
++		return;
++
++	params = (const struct omap_boot_parameters *)(uintptr_t)ptr;
++
++	info->boot_device = params->boot_device;
++	info->reset_reason = params->reset_reason;
++	info->reserved[0] = 0;
++	info->reserved[1] = 0;
++	info->magic = LIBRETOUCH_BOOTINFO_MAGIC;
++}
++
++static const struct libretouch_bootinfo *bootinfo(void)
++{
++	const struct libretouch_bootinfo *info =
++		(const struct libretouch_bootinfo *)LIBRETOUCH_BOOTINFO_ADDR;
++
++	return info->magic == LIBRETOUCH_BOOTINFO_MAGIC ? info : NULL;
++}
++
++u8 libretouch_boot_device(void)
++{
++	const struct libretouch_bootinfo *info = bootinfo();
++
++	return info ? info->boot_device : BOOT_DEVICE_NONE;
++}
++
++u8 libretouch_reset_reason(void)
++{
++	const struct libretouch_bootinfo *info = bootinfo();
++
++	return info ? info->reset_reason : 0;
++}
++
++/*
++ * Whether this image was loaded out of the flash it is now looking at.  The
++ * ROM reports NAND and "NAND with I2C" separately; both mean the same thing
++ * here.
++ */
++bool libretouch_booted_from_nand(void)
++{
++	u8 dev = libretouch_boot_device();
++
++	return dev == BOOT_DEVICE_NAND || dev == BOOT_DEVICE_NAND_I2C;
++}
++
++const char *libretouch_boot_device_name(void)
++{
++	switch (libretouch_boot_device()) {
++	case BOOT_DEVICE_NONE:		return "none";
++	case BOOT_DEVICE_XIP:		return "XIP";
++	case BOOT_DEVICE_XIPWAIT:	return "XIP (wait)";
++	case BOOT_DEVICE_NAND:		return "NAND";
++	case BOOT_DEVICE_NAND_I2C:	return "NAND (I2C)";
++	case BOOT_DEVICE_MMC1:		return "MMC/SD 0";
++	case BOOT_DEVICE_MMC2:		return "MMC/SD 1";
++	case BOOT_DEVICE_SPI:		return "SPI";
++	case BOOT_DEVICE_UART:		return "UART0";
++	case BOOT_DEVICE_USBETH:	return "USB";
++	case BOOT_DEVICE_CPGMAC:	return "CPGMAC0";
++	default:			return "unknown";
++	}
++}
++
++/*
++ * The reset-reason mask, spelled out.  More than one bit can be set: the ROM
++ * does not clear them, so a board that has been warm reset since power-on
++ * reports both.  Returns "unknown" when the SPL never latched anything.
++ */
++const char *libretouch_reset_reason_name(char *buf, int len)
++{
++	static const char *const names[] = {
++		"cold", "warm-sw", NULL, "security", "wdt1", "warm-ext",
++	};
++	u8 mask = libretouch_reset_reason();
++	int i, n = 0;
++
++	if (!mask) {
++		strlcpy(buf, "unknown", len);
++		return buf;
++	}
++
++	buf[0] = '\0';
++	for (i = 0; i < ARRAY_SIZE(names); i++) {
++		if (!(mask & BIT(i)) || !names[i])
++			continue;
++		if (n++)
++			strlcat(buf, ",", len);
++		strlcat(buf, names[i], len);
++	}
++
++	if (!n)
++		strlcpy(buf, "unknown", len);
++
++	return buf;
++}
+diff --git a/board/libretouch/am335x/libretouch.c b/board/libretouch/am335x/libretouch.c
+new file mode 100644
+index 00000000000..62c0dfdc95e
+--- /dev/null
++++ b/board/libretouch/am335x/libretouch.c
+@@ -0,0 +1,330 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * libretouch.c
++ *
++ * Bose SoundTouch boards: put what the board is into the environment, so that
++ * one image can boot on every product built around the same processor module.
++ *
++ * Two independent sources say what a board is:
++ *
++ *   - ${module_type}, the processor module -- "sm2" or "scm" -- comes from an
++ *     eFuse strap in the SoC's control module.  It is a property of the module
++ *     itself and is readable before anything else is up.
++ *   - ${variant} and the rest come from manufacturing data written once in
++ *     the factory into its own NAND partition.  SM2 uses the revision-2
++ *     fixed-layout struct; older SCM records keep country and mode in a
++ *     compact legacy layout.
++ *
++ * Together they name the device tree, ${variant}_${module_type}.dtb -- e.g.
++ * spotty_sm2.dtb -- which is what the boot commands load.  Whenever the record
++ * cannot be used (a boot path with no NAND, a blank or damaged partition, a
++ * field that was never written) the variant falls back to "common", i.e.
++ * common_sm2.dtb / common_scm.dtb, the module's boot-only tree.  The boot
++ * commands fall back to that same tree a second time if the named one is not
++ * present, which is what happens on a product whose tree we do not ship yet.
++ */
++
++#include <adc.h>
++#include <config.h>
++#include <dm.h>
++#include <env.h>
++#include <errno.h>
++#include <nand.h>
++#include <stdio.h>
++#include <vsprintf.h>
++#include <asm/arch/hardware.h>
++#include <asm/io.h>
++#include <linux/build_bug.h>
++#include <linux/compiler.h>
++#include <linux/mtd/mtd.h>
++#include <linux/stddef.h>
++#include <linux/types.h>
++#include "board.h"
++#include "libretouch.h"
++
++/* Headers and fields of the supported records. */
++#define MFG_MAGIC			0xb05e
++#define MFG_REV_LEGACY_SCM		1
++#define MFG_REV_V2			2
++#define MFG_LEGACY_SCM_COUNTRY_OFFSET	0x49
++#define MFG_LEGACY_SCM_COUNTRY_SIZE	3
++#define MFG_LEGACY_SCM_MODE_OFFSET	0x4c
++#define MFG_LEGACY_SCM_MODE_SIZE		32
++
++enum libretouch_mfg_format {
++	MFG_FORMAT_V2,
++	MFG_FORMAT_LEGACY_SCM,
++};
++
++struct libretouch_adc_variant {
++	u16 min;
++	u16 max;
++	const char *name;
++};
++
++static const struct libretouch_adc_variant adc_variants[] = {
++	{ 0, 99, "mfg" },
++	{ 100, 1024, "lisa" },
++	{ 1025, 2046, "spotty" },
++	{ 2047, 2867, "mojo" },
++	{ 2868, 3481, "taigan" },
++	{ 3482, 4095, NULL },	/* no SCM variant resistor fitted */
++};
++
++/* The variant resistor sits on AIN0, which the ADC uclass numbers channel 0. */
++#define SCM_VARIANT_ADC_CHANNEL	0
++
++/*
++ * The manufacturing-data record.  Every string field is a fixed-size slot
++ * holding a NUL-terminated string; the trailing crc covers everything ahead of
++ * it.  The reserved gaps are part of the layout and are read as 0xff on a
++ * device that never wrote them.
++ */
++struct libretouch_mfgdata {
++	__le16	magic;			/* 0xb05e */
++	__le16	rev;			/* 2 */
++	__le16	length;			/* sizeof(struct) */
++	char	testresults[10][32];
++	u8	reserved0[10];
++	char	countrycode[32];
++	char	variant[32];
++	char	variantmode[32];
++	u8	reserved1[16];
++	char	sn[10][32];
++	u8	reserved2[32];
++	u8	reserved3[32];
++	char	regioncode[32];
++	u8	reserved4[32];
++	__le32	crc;
++} __packed;
++
++static_assert(sizeof(struct libretouch_mfgdata) == 0x384,
++	      "manufacturing-data record must be 900 bytes");
++static_assert(offsetof(struct libretouch_mfgdata, variant) == 0x170,
++	      "manufacturing-data layout drifted");
++static_assert(offsetof(struct libretouch_mfgdata, crc) == 0x380,
++	      "manufacturing-data layout drifted");
++
++/*
++ * CRC-32/BZIP2: the same polynomial as U-Boot's crc32(), but fed MSB-first and
++ * not reflected, so that one cannot be used.  900 bytes of bit-at-a-time is
++ * not worth a table.
++ */
++static u32 mfg_crc32(const u8 *buf, size_t len)
++{
++	u32 crc = 0xffffffff;
++	size_t i;
++	int bit;
++
++	for (i = 0; i < len; i++) {
++		crc ^= (u32)buf[i] << 24;
++		for (bit = 0; bit < 8; bit++)
++			crc = (crc & 0x80000000) ? (crc << 1) ^ 0x04c11db7 :
++						   crc << 1;
++	}
++
++	return crc ^ 0xffffffff;
++}
++
++/*
++ * Read one field.  A slot that was never written reads as 0xff and one written
++ * empty as a single NUL; neither is a value.  What is left reaches the kernel
++ * command line, so anything that is not a bare printable word is dropped
++ * rather than passed on.
++ */
++static const char *mfg_string(const char *slot, size_t size)
++{
++	size_t i;
++
++	for (i = 0; i < size; i++) {
++		if (slot[i] == '\0')
++			return i ? slot : NULL;
++		if (slot[i] <= ' ' || slot[i] > '~')
++			return NULL;
++	}
++
++	return NULL;		/* no terminator: not a string */
++}
++
++static const char *scm_adc_variant(void)
++{
++	struct udevice *dev;
++	unsigned int raw;
++	char raw_string[16];
++	int i, ret;
++
++	ret = uclass_get_device(UCLASS_ADC, 0, &dev);
++	if (!ret)
++		ret = adc_channel_single_shot(dev->name,
++					      SCM_VARIANT_ADC_CHANNEL, &raw);
++	if (ret) {
++		printf("libretouch: SCM variant ADC unavailable (%d)\n", ret);
++		return NULL;
++	}
++
++	snprintf(raw_string, sizeof(raw_string), "%u", raw);
++	env_set("variant_raw", raw_string);
++
++	for (i = 0; i < ARRAY_SIZE(adc_variants); i++) {
++		if (raw < adc_variants[i].min || raw > adc_variants[i].max)
++			continue;
++
++		if (adc_variants[i].name)
++			printf("libretouch: SCM variant AIN0=%u -> %s\n", raw,
++			       adc_variants[i].name);
++		else
++			printf("libretouch: SCM variant AIN0=%u, no resistor\n", raw);
++		return adc_variants[i].name;
++	}
++
++	printf("libretouch: SCM variant AIN0 out of range: %u\n", raw);
++	return NULL;
++}
++
++#if IS_ENABLED(CONFIG_MTD_RAW_NAND)
++static int mfg_read(struct libretouch_mfgdata *mfg, bool is_sm2,
++		    enum libretouch_mfg_format *format)
++{
++	size_t len = sizeof(*mfg);
++	struct mtd_info *mtd;
++	loff_t offset, lim;
++	int ret;
++
++	mtd = get_nand_dev_by_index(0);
++	if (!mtd)
++		return -ENODEV;
++
++	offset = env_get_hex("fs_manufacturing_address",
++			     LIBRETOUCH_MFG_NAND_OFFSET);
++	lim = env_get_hex("fs_manufacturing_size", LIBRETOUCH_MFG_NAND_SIZE);
++
++	ret = nand_read_skip_bad(mtd, offset, &len, NULL, lim, (u_char *)mfg);
++	if (ret)
++		return ret;
++	if (len != sizeof(*mfg))
++		return -EIO;
++
++	if (le16_to_cpu(mfg->magic) != MFG_MAGIC)
++		return -ENOENT;
++
++	if (le16_to_cpu(mfg->rev) == MFG_REV_LEGACY_SCM && !is_sm2) {
++		*format = MFG_FORMAT_LEGACY_SCM;
++		return 0;
++	}
++
++	if (le16_to_cpu(mfg->rev) != MFG_REV_V2 ||
++	    le16_to_cpu(mfg->length) != sizeof(*mfg))
++		return -EINVAL;
++	*format = MFG_FORMAT_V2;
++
++	/*
++	 * A wrong CRC is reported but not acted on.  The record is the only
++	 * thing that tells this board which product it is, and a field written
++	 * by a test station without recomputing the checksum is a far more
++	 * likely explanation than 900 bytes of coincidence passing the header
++	 * checks -- so the data is still worth more than the fallback tree.
++	 */
++	if (mfg_crc32((const u8 *)mfg, offsetof(struct libretouch_mfgdata, crc))
++	    != le32_to_cpu(mfg->crc))
++		printf("libretouch: manufacturing data CRC mismatch, using it anyway\n");
++
++	return 0;
++}
++#else
++static int mfg_read(struct libretouch_mfgdata *mfg, bool is_sm2,
++		    enum libretouch_mfg_format *format)
++{
++	return -ENODEV;		/* boot path without NAND */
++}
++#endif
++
++/*
++ * Set one variable, unless the environment already carries one -- an operator
++ * who set it means it, and it is the only way to boot a board whose record
++ * says something else.
++ */
++static void mfg_env_set(const char *name, const char *value,
++			const char *fallback)
++{
++	const char *current = env_get(name);
++
++	if (current) {
++		printf("libretouch: %s override - %s\n", name, current);
++		return;
++	}
++
++	if (!value) {
++		printf("libretouch: %s not available, %s forced\n",
++		       name, fallback);
++		value = fallback;
++	}
++
++	env_set(name, value);
++}
++
++void libretouch_setup_env(void)
++{
++	bool is_sm2 = libretouch_module_is_sm2();
++	const char *module = is_sm2 ? "sm2" : "scm";
++	struct libretouch_mfgdata mfg;
++	enum libretouch_mfg_format format;
++	const char *variant = NULL;
++	const char *variant_mode = NULL;
++	const char *country_code = NULL;
++	const char *region_code = NULL;
++	char fdtfile[64];
++	bool have_mfg;
++	int ret;
++
++	env_set("module_type", module);
++
++	ret = mfg_read(&mfg, is_sm2, &format);
++	have_mfg = !ret;
++	if (!have_mfg) {
++		printf("libretouch: no manufacturing data (%d)\n", ret);
++	} else if (format == MFG_FORMAT_V2) {
++		variant = mfg_string(mfg.variant, sizeof(mfg.variant));
++		variant_mode = mfg_string(mfg.variantmode,
++					  sizeof(mfg.variantmode));
++		country_code = mfg_string(mfg.countrycode,
++					 sizeof(mfg.countrycode));
++		region_code = mfg_string(mfg.regioncode,
++					sizeof(mfg.regioncode));
++	} else {
++		const char *raw = (const char *)&mfg;
++
++		country_code = mfg_string(raw + MFG_LEGACY_SCM_COUNTRY_OFFSET,
++					 MFG_LEGACY_SCM_COUNTRY_SIZE);
++		variant_mode = mfg_string(raw + MFG_LEGACY_SCM_MODE_OFFSET,
++					  MFG_LEGACY_SCM_MODE_SIZE);
++		printf("libretouch: using legacy SCM manufacturing data\n");
++	}
++	if (!is_sm2) {
++		const char *adc_variant = scm_adc_variant();
++
++		if (adc_variant)
++			variant = adc_variant;
++	}
++
++	mfg_env_set("variant", variant, LIBRETOUCH_FALLBACK_VARIANT);
++	mfg_env_set("variant_mode", variant_mode, "normal");
++	mfg_env_set("country_code", country_code, "mfg");
++	mfg_env_set("region_code", region_code, "mfg");
++
++	/*
++	 * The two names the boot commands try, in order.  Set here rather than
++	 * spelled as "${variant}_${module_type}.dtb" in the default
++	 * environment, because the shell expands a variable's value once and
++	 * does not then expand what came out of it.
++	 */
++	snprintf(fdtfile, sizeof(fdtfile), "%s_%s.dtb", env_get("variant"),
++		 module);
++	env_set("fdtfile", fdtfile);
++	snprintf(fdtfile, sizeof(fdtfile), "%s_%s.dtb",
++		 LIBRETOUCH_FALLBACK_VARIANT, module);
++	env_set("fdtfile_fallback", fdtfile);
++
++	printf("libretouch: %s module, variant %s (%s), country %s, region %s\n",
++	       module, env_get("variant"), env_get("variant_mode"),
++	       env_get("country_code"), env_get("region_code"));
++}
+diff --git a/board/libretouch/am335x/libretouch.h b/board/libretouch/am335x/libretouch.h
+new file mode 100644
+index 00000000000..1f3c6ca70fe
+--- /dev/null
++++ b/board/libretouch/am335x/libretouch.h
+@@ -0,0 +1,85 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * libretouch.h
++ *
++ * Bose SoundTouch boards: what the board is, and where it says so.
++ */
++
++#ifndef _LIBRETOUCH_H_
++#define _LIBRETOUCH_H_
++
++#include <asm/arch/hardware.h>
++#include <asm/io.h>
++#include <linux/kconfig.h>
++#include <linux/types.h>
++
++/*
++ * NAND.Manufacturing-Data, the partition holding the factory record.  Both
++ * values can be overridden from the environment (fs_manufacturing_address /
++ * fs_manufacturing_size) so a device with a different partition map needs no
++ * rebuild; these are the defaults every SoundTouch board ships with.
++ */
++#define LIBRETOUCH_MFG_NAND_OFFSET	0x0fe00000
++#define LIBRETOUCH_MFG_NAND_SIZE	0x00040000
++
++/*
++ * The variant to boot as when the record does not say.  ${variant}_${module_
++ * type}.dtb then resolves to common_sm2.dtb / common_scm.dtb, the processor
++ * module's boot-only device tree, which every board of that family can boot.
++ */
++#define LIBRETOUCH_FALLBACK_VARIANT	"common"
++
++/*
++ * EFUSE_SMA, an eFuse register in the control module.  Bits [17:16] strap the
++ * processor module: 0b10 is SM2, everything else SCM.
++ */
++#define EFUSE_SMA			(CTRL_BASE + 0x7fc)
++#define EFUSE_SMA_MODULE_MASK		0x00030000
++#define EFUSE_SMA_MODULE_SM2		0x00020000
++
++/*
++ * The processor module this board carries.  A single register read with no
++ * dependency on anything being initialised, which is what lets the SPL ask it
++ * before it has a console: the two modules route UART3 to different balls, so
++ * the very first pin mux already has to know which one this is.
++ */
++static inline bool libretouch_module_is_sm2(void)
++{
++	return (readl(EFUSE_SMA) & EFUSE_SMA_MODULE_MASK) == EFUSE_SMA_MODULE_SM2;
++}
++
++/*
++ * How this boot started, as the BootROM reported it -- see bootinfo.c.  The
++ * SPL latches the ROM's answer; both stages read it back.
++ */
++void libretouch_bootinfo_latch(void);
++u8 libretouch_boot_device(void);
++u8 libretouch_reset_reason(void);
++bool libretouch_booted_from_nand(void);
++const char *libretouch_boot_device_name(void);
++const char *libretouch_reset_reason_name(char *buf, int len);
++
++/*
++ * NAND write protect, driven on GPMC_WPn (gpio0_31, mode 7, active low).
++ * Asserted when the running image came out of that same flash, so a normal
++ * boot cannot rewrite its own bootloader; released otherwise, which is what
++ * lets the USB-RNDIS recovery image reflash a device.  Linux is unaffected
++ * either way: its device tree muxes the pad back to the GPMC function.
++ */
++void libretouch_nand_write_protect(bool protect);
++
++#if !defined(CONFIG_XPL_BUILD)
++
++/*
++ * Publish module_type, variant, variant_mode, country_code, region_code and
++ * the device tree names derived from them.  Called from board_late_init().
++ */
++void libretouch_setup_env(void);
++
++#else
++
++static inline void libretouch_setup_env(void) { }
++
++#endif
++
++#endif	/* _LIBRETOUCH_H_ */
+diff --git a/board/libretouch/am335x/mux.c b/board/libretouch/am335x/mux.c
+new file mode 100644
+index 00000000000..e05660be325
+--- /dev/null
++++ b/board/libretouch/am335x/mux.c
+@@ -0,0 +1,128 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * mux.c
++ *
++ * Pin mux for the Bose SoundTouch (LibreTouch) AM335x boards.
++ *
++ * Copyright (C) 2011 Texas Instruments Incorporated - https://www.ti.com/
++ */
++
++#include <config.h>
++#include <asm/arch/sys_proto.h>
++#include <asm/arch/hardware.h>
++#include <asm/arch/mux.h>
++#include <asm/io.h>
++#include "board.h"
++#include "libretouch.h"
++
++/*
++ * UART0.  Not the console on any of these boards, but the recovery SPL brings
++ * it up anyway so that a board booted on a BeagleBone-style harness still
++ * says something.
++ */
++static struct module_pin_mux uart0_pin_mux[] = {
++	{OFFSET(uart0_rxd), (MODE(0) | PULLUP_EN | RXACTIVE)},	/* UART0_RXD */
++	{OFFSET(uart0_txd), (MODE(0) | PULLUDEN)},		/* UART0_TXD */
++	{-1},
++};
++
++/*
++ * The console is UART3 on both processor modules, but not on the same balls.
++ * SM2 routes TXD to MII1_RXD2 rather than the ECAP0 pin the AM335x EVM uses.
++ */
++static struct module_pin_mux uart3_sm2_pin_mux[] = {
++	{OFFSET(spi0_cs1), (MODE(1) | PULLUP_EN | RXACTIVE)},	/* UART3_RXD */
++	{OFFSET(mii1_rxd2), (MODE(1) | PULLUDEN)},		/* UART3_TXD */
++	{-1},
++};
++
++/*
++ * ... and on the SCM module neither signal keeps the ball SM2 gives it: the
++ * console rides on MMC0_DAT0/DAT1 in mode 3, which SCM can spare because it
++ * has no SD/MMC at all.  Which of the two is used is decided at run time from
++ * the module strap, so one image serves both -- see enable_uart3_pin_mux().
++ */
++static struct module_pin_mux uart3_scm_pin_mux[] = {
++	{OFFSET(mmc0_dat1), (MODE(3) | PULLUP_EN | RXACTIVE)},	/* UART3_RXD */
++	{OFFSET(mmc0_dat0), (MODE(3) | PULLUDEN)},		/* UART3_TXD */
++	{-1},
++};
++
++#ifdef CONFIG_MTD_RAW_NAND
++/*
++ * The GPMC bus the NAND hangs off.  8 bits wide on every one of these boards.
++ *
++ * This has to be done here, in the SPL, even though the SPL on the recovery
++ * path never reads NAND itself: U-Boot proper is built with
++ * SKIP_LOWLEVEL_INIT, so mux.o is not linked into it at all, and the pad
++ * configuration the SPL leaves behind is what it inherits.  Booting from NAND
++ * hides the problem -- there the BootROM has already muxed these pads before
++ * it loads anything -- but booting over USB RNDIS does not, which is why the
++ * recovery image used to print "NAND: 0 MiB" and fall back to the module's
++ * boot-only device tree on every board.
++ *
++ * nWP goes to GPIO rather than to the GPMC function, so this image can drive
++ * it: see libretouch_nand_write_protect().  The pull-up holds it deasserted
++ * until something decides otherwise.
++ */
++static struct module_pin_mux nand_pin_mux[] = {
++	{OFFSET(gpmc_ad0),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD0 */
++	{OFFSET(gpmc_ad1),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD1 */
++	{OFFSET(gpmc_ad2),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD2 */
++	{OFFSET(gpmc_ad3),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD3 */
++	{OFFSET(gpmc_ad4),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD4 */
++	{OFFSET(gpmc_ad5),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD5 */
++	{OFFSET(gpmc_ad6),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD6 */
++	{OFFSET(gpmc_ad7),	(MODE(0) | PULLUDDIS | RXACTIVE)},	/* AD7 */
++	{OFFSET(gpmc_wait0),	(MODE(0) | PULLUP_EN | RXACTIVE)},	/* nWAIT */
++	{OFFSET(gpmc_wpn),	(MODE(7) | PULLUP_EN)},			/* nWP */
++	{OFFSET(gpmc_csn0),	(MODE(0) | PULLUP_EN)},			/* nCS */
++	{OFFSET(gpmc_wen),	(MODE(0) | PULLDOWN_EN)},		/* WEN */
++	{OFFSET(gpmc_oen_ren),	(MODE(0) | PULLDOWN_EN)},		/* OE */
++	{OFFSET(gpmc_advn_ale),	(MODE(0) | PULLDOWN_EN)},		/* ALE */
++	{OFFSET(gpmc_be0n_cle),	(MODE(0) | PULLDOWN_EN)},		/* CLE */
++	{-1},
++};
++#endif
++
++static struct module_pin_mux i2c0_pin_mux[] = {
++	{OFFSET(i2c0_sda), (MODE(0) | RXACTIVE | PULLUDEN | SLEWCTRL)},
++	{OFFSET(i2c0_scl), (MODE(0) | RXACTIVE | PULLUDEN | SLEWCTRL)},
++	{-1},
++};
++
++void enable_uart0_pin_mux(void)
++{
++	configure_module_pin_mux(uart0_pin_mux);
++}
++
++/*
++ * The console.  On a SoundTouch board the balls it rides on depend on the
++ * processor module, and the strap that says which one this is can be read
++ * before anything else is up -- so a single image muxes the right pair here,
++ * on both modules, long before it could print a word about it.
++ */
++void enable_uart3_pin_mux(void)
++{
++	if (libretouch_module_is_sm2())
++		configure_module_pin_mux(uart3_sm2_pin_mux);
++	else
++		configure_module_pin_mux(uart3_scm_pin_mux);
++}
++
++void enable_i2c0_pin_mux(void)
++{
++	configure_module_pin_mux(i2c0_pin_mux);
++}
++
++/*
++ * The console is already up by the time this runs.  Everything else these
++ * boards drive is either left as the BootROM configured it or described in the
++ * device tree -- except the GPMC, which U-Boot proper cannot mux for itself.
++ */
++void enable_board_pin_mux(void)
++{
++#ifdef CONFIG_MTD_RAW_NAND
++	configure_module_pin_mux(nand_pin_mux);
++#endif
++}
+diff --git a/configs/am335x_libretouch_defconfig b/configs/am335x_libretouch_defconfig
+new file mode 100644
+index 00000000000..c630ccec539
+--- /dev/null
++++ b/configs/am335x_libretouch_defconfig
+@@ -0,0 +1,186 @@
++CONFIG_ARM=y
++CONFIG_ARCH_CPU_INIT=y
++CONFIG_ARCH_OMAP2PLUS=y
++CONFIG_TARGET_AM335X_LIBRETOUCH=y
++CONFIG_SF_DEFAULT_SPEED=24000000
++CONFIG_DEFAULT_DEVICE_TREE="am335x-libretouch"
++CONFIG_AM33XX=y
++# These boards have no RTC 32.768 kHz crystal; do not enable its oscillator.
++# The SPL otherwise waits for a clock that never arrives, before it has a
++# console to say so on.
++# CONFIG_SPL_AM33XX_ENABLE_RTC32K_OSC is not set
++CONFIG_CLOCK_SYNTHESIZER=y
++CONFIG_AM335X_USB0=y
++CONFIG_AM335X_USB0_PERIPHERAL=y
++CONFIG_AM335X_USB1=y
++CONFIG_CONS_INDEX=4
++CONFIG_DEBUG_UART=y
++CONFIG_DEBUG_UART_OMAP=y
++CONFIG_DEBUG_UART_BOARD_INIT=y
++CONFIG_DEBUG_UART_BASE=0x481a6000
++CONFIG_DEBUG_UART_CLOCK=48000000
++CONFIG_DEBUG_UART_SHIFT=2
++CONFIG_SYS_BOOTM_LEN=0x1000000
++CONFIG_SPL=y
++CONFIG_TIMESTAMP=y
++CONFIG_FIT_VERBOSE=y
++CONFIG_DISTRO_DEFAULTS=y
++# No CONFIG_OF_BOARD_SETUP.  It exists to call ft_board_setup(), and the only
++# fixup the AM335x EVM does there is a BeagleBone PHY-address correction that
++# never applied to this board.  arch_fixup_fdt() -- the memory node and the
++# rest -- is not gated by it and still runs.
++# The device tree comes out of the root filesystem, named by the
++# manufacturing data, so there is no findfdt step to run.
++CONFIG_BOOTCOMMAND="run libretouch_boot"
++CONFIG_LOGLEVEL=3
++CONFIG_SYS_CONSOLE_INFO_QUIET=y
++CONFIG_ARCH_MISC_INIT=y
++CONFIG_SPL_SYS_MALLOC=y
++CONFIG_SPL_SYS_MALLOC_SIZE=0x800000
++# CONFIG_SPL_FS_EXT4 is not set
++CONFIG_SPL_FS_LOAD_PAYLOAD_NAME="u-boot.img"
++CONFIG_SPL_MTD=y
++CONFIG_SPL_MUSB_NEW=y
++CONFIG_SPL_NAND_DRIVERS=y
++CONFIG_SPL_NAND_ECC=y
++CONFIG_SPL_NAND_BASE=y
++CONFIG_SPL_NET=y
++CONFIG_SPL_NET_VCI_STRING="AM335x U-Boot SPL"
++CONFIG_CMD_SPL=y
++CONFIG_CMD_SPL_NAND_OFS=0x00080000
++# TI_COMMON_CMD_OPTIONS lives in board/ti/common/Kconfig, which only the EVM
++# target reaches.  These are the commands it used to imply that this board has
++# the hardware, or the boot flow, to use.  Dropped with it: eeprom (no
++# board-detect EEPROM), extension (EVM cape scan) and dfu (nothing here is
++# updated over DFU -- the STU updater runs from Linux).
++CONFIG_CMD_ASKENV=y
++CONFIG_CMD_ADC=y
++CONFIG_CMD_CACHE=y
++CONFIG_CMD_GPIO=y
++CONFIG_CMD_GPT=y
++CONFIG_CMD_I2C=y
++CONFIG_CMD_NFS=y
++CONFIG_CMD_TIME=y
++CONFIG_CMD_USB=y
++CONFIG_CMD_EXT4_WRITE=y
++CONFIG_CMD_NAND=y
++CONFIG_CMD_TFTPPUT=y
++CONFIG_BOOTP_DNS2=y
++CONFIG_CMD_MTDPARTS=y
++# The root filesystem is UBIFS on NAND, and the device tree is a file in
++# it, so the boot command needs UBI and UBIFS as well as NAND itself.
++CONFIG_MTD_UBI=y
++CONFIG_CMD_UBI=y
++CONFIG_CMD_UBIFS=y
++CONFIG_MTDIDS_DEFAULT="nand0=nand.0"
++CONFIG_MTDPARTS_DEFAULT="mtdparts=nand.0:128k(NAND.SPL),128k(NAND.SPL.backup1),128k(NAND.SPL.backup2),128k(NAND.SPL.backup3),1920k(NAND.U-Boot),128k(NAND.U-Boot-Env),5m(NAND.Kernel-Ping),5m(NAND.Kernel-Pong),96m(NAND.File-System-Ping),96m(NAND.File-System-Pong),38m(NAND.Persistent-Storage),11776k(NAND.Update-Staging),256k(NAND.Manufacturing-Data)"
++CONFIG_OF_CONTROL=y
++# CONFIG_SPL_EFI_PARTITION is not set
++CONFIG_OF_LIST="am335x-libretouch"
++CONFIG_SYS_CONFIG_NAME="am335x_libretouch"
++CONFIG_CONS_INDEX=4
++CONFIG_ENV_OVERWRITE=y
++CONFIG_SYS_RELOC_GD_ENV_ADDR=y
++CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG=y
++CONFIG_SPL_ENV_IS_NOWHERE=y
++CONFIG_VERSION_VARIABLE=y
++CONFIG_NET_RETRY_COUNT=10
++CONFIG_BOOTP_SEND_HOSTNAME=y
++CONFIG_BOOTCOUNT_LIMIT=y
++CONFIG_SYS_BOOTCOUNT_BE=y
++CONFIG_DM_REGULATOR=y
++CONFIG_CLK=y
++CONFIG_CLK_CDCE9XX=y
++CONFIG_CLK_TI_CTRL=y
++CONFIG_ADC=y
++CONFIG_ADC_AM335X=y
++CONFIG_USB_FUNCTION_FASTBOOT=y
++CONFIG_FASTBOOT_FLASH=y
++CONFIG_FASTBOOT_CMD_OEM_FORMAT=y
++CONFIG_DM_I2C=y
++CONFIG_MISC=y
++# CONFIG_MMC is not set
++CONFIG_MTD=y
++CONFIG_MTD_RAW_NAND=y
++CONFIG_SYS_NAND_BLOCK_SIZE=0x20000
++CONFIG_SYS_NAND_ONFI_DETECTION=y
++CONFIG_SYS_NAND_PAGE_SIZE=0x800
++CONFIG_SYS_NAND_OOBSIZE=0x40
++CONFIG_SYS_NAND_U_BOOT_LOCATIONS=y
++# Where the SPL looks for u-boot.img.  0x80000 is the start of NAND.U-Boot in
++# this board's own partition map, and the uImage magic (27 05 19 56) is at
++# exactly that offset on the flash.  The 0xc0000 inherited from the EVM pointed
++# a quarter of a megabyte into the middle of the image.
++CONFIG_SYS_NAND_U_BOOT_OFFS=0x80000
++CONFIG_DM_SPI_FLASH=y
++CONFIG_SPI_FLASH_STMICRO=y
++CONFIG_SPI_FLASH_WINBOND=y
++CONFIG_PHY_ATHEROS=y
++CONFIG_PHY_SMSC=y
++CONFIG_PHY_TI_DP83867=y
++CONFIG_PHY_GIGE=y
++CONFIG_MII=y
++CONFIG_DRIVER_TI_CPSW=y
++CONFIG_DM_PMIC=y
++# CONFIG_SPL_DM_PMIC is not set
++CONFIG_PMIC_TPS65217=y
++CONFIG_SPI=y
++CONFIG_DM_SPI=y
++CONFIG_OMAP3_SPI=y
++CONFIG_TIMER=y
++CONFIG_OMAP_TIMER=y
++CONFIG_USB=y
++CONFIG_DM_USB_GADGET=y
++CONFIG_SPL_DM_USB_GADGET=y
++CONFIG_USB_MUSB_HOST=y
++CONFIG_USB_MUSB_GADGET=y
++CONFIG_USB_MUSB_TI=y
++CONFIG_USB_GADGET=y
++CONFIG_SPL_USB_GADGET=y
++CONFIG_USB_GADGET_MANUFACTURER="LibreTouch"
++CONFIG_USB_GADGET_VENDOR_NUM=0x0451
++CONFIG_USB_GADGET_PRODUCT_NUM=0xd022
++CONFIG_USB_ETHER=y
++CONFIG_SPL_USB_ETHER=y
++CONFIG_WDT=y
++# CONFIG_SPL_WDT is not set
++CONFIG_DYNAMIC_CRC_TABLE=y
++CONFIG_LZO=y
++
++# Trimmed out of the SPL.  Each of these is a boot path this board does not
++# have; the MLO has to fit in the AM335x's public SRAM download area with its
++# stack and BSS, so nothing that cannot run belongs in it.
++#
++#   SPL_I2C / SPL_POWER    scale_vcores() is empty -- no PMIC on the rail the
++#                          SPL would raise -- so the bus had no user left.
++#   SPL_YMODEM_SUPPORT     loads u-boot.img over UART; the ROM's own UART boot
++#                          is a different thing and is unaffected.
++#   SPL_FS_FAT/LIBDISK/    the payload is at a raw NAND offset.  There is no
++#   SPL_BLK/SPL_PARTITION  filesystem and no partition table on this path.
++#   SPL_MMC                CONFIG_MMC is off already; SM2's slot is unused and
++#                          SCM has none.
++#   SPL_LOAD_FIT/FIT_      the SPL's payload is a legacy uImage -- u-boot.img
++#   IMAGE_TINY/            starts 27 05 19 56 on every one of these builds --
++#   FIT_SIGNATURE          so the FIT loader never had an image to parse and
++#                          FIT_SIGNATURE never had a signature to check
++#                          (SPL_FIT_SIGNATURE was off, so nothing was verified
++#                          either way).  Turning verified boot on later means
++#                          producing a signed FIT first; this only removes code
++#                          that could not run.
++#   SPL_OS_BOOT            falcon mode, and misconfigured at that:
++#                          SYS_NAND_SPL_KERNEL_OFFS was the EVM's 0x200000,
++#                          while NAND.Kernel-Ping starts at 0x280000 here.
++#   SPL_ETH                the wired CPSW MAC and its PHY driver.  There is no
++#                          working Ethernet PHY on these boards -- U-Boot proper
++#                          says so on every boot -- and SPL_USB_ETHER brings the
++#                          RNDIS gadget up without it, exactly as the netboot
++#                          defconfig already does.
++# CONFIG_SPL_I2C is not set
++# CONFIG_SPL_POWER is not set
++# CONFIG_SPL_YMODEM_SUPPORT is not set
++# CONFIG_SPL_FS_FAT is not set
++# CONFIG_SPL_LIBDISK_SUPPORT is not set
++# CONFIG_SPL_MMC is not set
++# CONFIG_SPL_BLK is not set
++# CONFIG_SPL_PARTITION_UUIDS is not set
++# CONFIG_SPL_ETH is not set
+diff --git a/include/configs/am335x_libretouch.h b/include/configs/am335x_libretouch.h
+new file mode 100644
+index 00000000000..1aaa1b70efa
+--- /dev/null
++++ b/include/configs/am335x_libretouch.h
+@@ -0,0 +1,167 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * am335x_libretouch.h
++ *
++ * Derived from am335x_evm.h for the Bose SoundTouch boards -- every product,
++ * both processor modules.  They use UART3 for the serial console, boot from
++ * NAND only, and carry no TI I2C EEPROM for board detection.
++ *
++ * Copyright (C) 2011 Texas Instruments Incorporated - https://www.ti.com/
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation version 2.
++ *
++ * This program is distributed "as is" WITHOUT ANY WARRANTY of any
++ * kind, whether express or implied; without even the implied warranty
++ * of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#ifndef __CONFIG_AM335X_LIBRETOUCH_H
++#define __CONFIG_AM335X_LIBRETOUCH_H
++
++#include <configs/ti_am335x_common.h>
++#include <configs/libretouch.h>
++#include <linux/sizes.h>
++
++/* Clock Defines */
++#define V_OSCK				24000000  /* Clock output from T2 */
++#define V_SCLK				(V_OSCK)
++
++/*
++ * These boards boot exclusively from NAND, from a dual-bank layout: a Ping and a
++ * Pong copy of both the kernel and the root filesystem, so that an update
++ * always writes the bank it is not running from.
++ *
++ * The device tree is not in either kernel partition, it is a file inside the
++ * bank's UBIFS root -- /boot/<variant>_<module_type>.dtb, the name board code
++ * assembled from the manufacturing data (see board/libretouch/am335x/libretouch.c) and
++ * left in ${fdtfile}.  That is what lets one image serve every product built
++ * around this module.
++ *
++ * ${nandbank} is what makes one boot command do both banks: expanded when the
++ * command runs, it names the UBI volume, the kernel partition and the mtd the
++ * kernel is told to mount.
++ */
++#define NANDARGS \
++	"nandrootfstype=ubifs rootwait\0" \
++	"nandargs=setenv bootargs console=${console} " \
++		"${optargs} " \
++		"root=${nandroot} " \
++		"rootfstype=${nandrootfstype} " \
++		LIBRETOUCH_MFG_BOOTARGS "\0" \
++	LIBRETOUCH_LOADFDT_ENV("ubifsload", "/boot/") \
++	"nandboot=echo Booting from NAND (${nandbank} bank) ...; " \
++		"setenv nandroot ubi0:rootfs rw " \
++			"ubi.mtd=NAND.File-System-${nandbank},2048; " \
++		"run nandargs; " \
++		"ubi part NAND.File-System-${nandbank} 2048 && " \
++		"ubifsmount ubi0 && " \
++		"run loadfdt && " \
++		"nand read ${loadaddr} NAND.Kernel-${nandbank} && " \
++		"bootm ${loadaddr} - ${fdtaddr}\0" \
++	"nandboot_ping=setenv nandbank Ping; run nandboot\0" \
++	"nandboot_pong=setenv nandbank Pong; run nandboot\0"
++
++#define BOOTENV_DEV_NAND(devtypeu, devtypel, instance) \
++	"bootcmd_" #devtypel "=" \
++	"run nandboot\0"
++
++#define BOOTENV_DEV_NAME_NAND(devtypeu, devtypel, instance) \
++	#devtypel #instance " "
++
++/* No USB, PXE, or DHCP boot targets here */
++#define BOOT_TARGET_DEVICES(func) \
++	func(NAND, nand, 0)
++
++#include <config_distro_bootcmd.h>
++
++/*
++ * No fdtfile here: board code sets it, and a default would be indistinguishable
++ * from an operator's override.  Later entries win over earlier ones, which is
++ * how LIBRETOUCH_MEM_ENV corrects the load addresses DEFAULT_LINUX_BOOT_ENV
++ * picks for a board with more DRAM than this one has.
++ */
++/*
++ * Booting over USB RNDIS, for a board that was handed its bootloader by a host
++ * rather than finding it in the flash.  Same image, same U-Boot: which of the
++ * two runs is decided when bootcmd does, from ${boot_device} -- the BootROM's
++ * own answer, latched by the SPL (see board/libretouch/am335x/bootinfo.c).
++ *
++ * The device tree is fetched by the name the manufacturing data gave it, with
++ * the module's boot-only tree as the fallback, exactly as the NAND path loads
++ * it out of the UBIFS root.  A USB-network boot necessarily keeps the service
++ * connector attached, so make Linux treat USB0 as a fixed peripheral instead
++ * of briefly probing the board's normal USB-A/micro-B role detector.
++ */
++#define USBNETARGS \
++	"kernel_file=uImage\0" \
++	"initramfs_file=initramfs.bin\0" \
++	"rootpath=/export/rootfs\0" \
++	"nfsopts=nfsvers=3,nolock\0" \
++	"netloadfdt=tftpboot ${fdtaddr} ${fdtfile} || " \
++		   "tftpboot ${fdtaddr} ${fdtfile_fallback}\0" \
++	"usbnetfdtfixup=fdt addr ${fdtaddr}; " \
++			"fdt resize 0x100; " \
++			"fdt set usb0 dr_mode peripheral\0" \
++	"usbnetboot=echo Booting from USB Net (RNDIS) with initramfs ...;" \
++		"setenv autoload no;" \
++		"dhcp;" \
++		"tftpboot ${loadaddr} ${kernel_file};" \
++		"run netloadfdt;" \
++		"run usbnetfdtfixup;" \
++		"tftpboot ${ramdisk_addr_r} ${initramfs_file};" \
++		"setenv bootargs console=${console} ${optargs} " \
++		    "root=/dev/ram0 rw " \
++		    LIBRETOUCH_MFG_BOOTARGS " " \
++		    "nfsroot=${serverip}:${rootpath},${nfsopts};" \
++		"bootm ${loadaddr} ${ramdisk_addr_r} ${fdtaddr}\0"
++
++/*
++ * One bootcmd for both paths.  A board that came up over USB is being
++ * recovered and must not touch the flash to do it; a board that came out of
++ * NAND boots the bank it was told to.
++ */
++#define LIBRETOUCH_BOOTCMD \
++	"libretouch_boot=" \
++		"if test \"${boot_device}\" = USB; then " \
++			"run usbnetboot; " \
++		"else " \
++			"run nandboot; " \
++		"fi\0"
++
++#ifndef CONFIG_XPL_BUILD
++#define CFG_EXTRA_ENV_SETTINGS \
++	DEFAULT_LINUX_BOOT_ENV \
++	LIBRETOUCH_MEM_ENV \
++	LIBRETOUCH_MFG_ENV \
++	LIBRETOUCH_CONSOLE_ENV \
++	NANDARGS \
++	USBNETARGS \
++	LIBRETOUCH_BOOTCMD \
++	BOOTENV
++#endif
++
++/* NS16550 Configuration */
++#define CFG_SYS_NS16550_COM1		0x44e09000	/* UART0 */
++#define CFG_SYS_NS16550_COM2		0x48022000	/* UART1 */
++#define CFG_SYS_NS16550_COM3		0x48024000	/* UART2 */
++#define CFG_SYS_NS16550_COM4		0x481a6000	/* UART3 (the console) */
++#define CFG_SYS_NS16550_COM5		0x481a8000	/* UART4 */
++#define CFG_SYS_NS16550_COM6		0x481aa000	/* UART5 */
++
++/* NAND: device related configs */
++/* NAND: driver related configs */
++#define CFG_SYS_NAND_ECCPOS		{ 2, 3, 4, 5, 6, 7, 8, 9, \
++					 10, 11, 12, 13, 14, 15, 16, 17, \
++					 18, 19, 20, 21, 22, 23, 24, 25, \
++					 26, 27, 28, 29, 30, 31, 32, 33, \
++					 34, 35, 36, 37, 38, 39, 40, 41, \
++					 42, 43, 44, 45, 46, 47, 48, 49, \
++					 50, 51, 52, 53, 54, 55, 56, 57, }
++
++#define CFG_SYS_NAND_ECCSIZE		512
++#define CFG_SYS_NAND_ECCBYTES		14
++
++#endif	/* ! __CONFIG_AM335X_LIBRETOUCH_H */
+diff --git a/include/configs/libretouch.h b/include/configs/libretouch.h
+new file mode 100644
+index 00000000000..47af9a0a5dc
+--- /dev/null
++++ b/include/configs/libretouch.h
+@@ -0,0 +1,70 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * libretouch.h
++ *
++ * Environment shared by every Bose SoundTouch board configuration, whichever
++ * processor module it carries and however it boots.
++ */
++
++#ifndef __CONFIG_LIBRETOUCH_H
++#define __CONFIG_LIBRETOUCH_H
++
++/*
++ * DRAM is 128 MB at 0x80000000 on every one of these boards, so the load
++ * addresses ti_armv7_common.h picks -- fdtaddr and the ramdisk at 0x88000000
++ * and above -- are off the end of it.  Kernel at 0x82000000, initramfs 16 MB
++ * above that, device tree above that again and clear of U-Boot's own
++ * relocation area at the top.
++ */
++#define LIBRETOUCH_MEM_ENV \
++	"loadaddr=0x82000000\0" \
++	"kernel_addr_r=0x82000000\0" \
++	"rdaddr=0x83000000\0" \
++	"ramdisk_addr_r=0x83000000\0" \
++	"fdtaddr=0x84000000\0" \
++	"fdt_addr_r=0x84000000\0" \
++	"bootm_size=0x08000000\0"
++
++/*
++ * Where the manufacturing-data record lives.  Board code reads these, so a
++ * device with a different partition map can be pointed at the right place from
++ * the U-Boot prompt instead of needing a rebuild.
++ */
++#define LIBRETOUCH_MFG_ENV \
++	"fs_manufacturing_address=0xfe00000\0" \
++	"fs_manufacturing_size=0x40000\0"
++
++/*
++ * The console is UART3 on both modules, and the kernel has to be told ttyO3
++ * (omap-serial) rather than ttyS3 (8250_omap), because omap-serial is the
++ * driver these device trees bind to it.
++ */
++#define LIBRETOUCH_CONSOLE_ENV \
++	"console=ttyO3,115200n8\0" \
++	"optargs=\0"
++
++/*
++ * What the manufacturing data becomes on the kernel command line.  Userspace
++ * reads them back out of /proc/cmdline, so a rootfs shared by several products
++ * can tell which one it is running on.
++ */
++#define LIBRETOUCH_MFG_BOOTARGS \
++	"variant=${variant} variant_mode=${variant_mode} " \
++	"country=${country_code} region=${region_code}"
++
++/*
++ * Loading the device tree, wherever it is loaded from: the one the board's
++ * manufacturing data names, and the module's boot-only tree if that is not
++ * there.  ${fdtfile} and ${fdtfile_fallback} are set by board code once the
++ * record has been read -- see board/libretouch/am335x/libretouch.c -- so the
++ * second attempt covers the case the first fallback cannot: a record that
++ * names a real product for which this image ships no tree.
++ *
++ * A board configuration passes the load command for its boot medium and the
++ * directory the trees sit in there.
++ */
++#define LIBRETOUCH_LOADFDT_ENV(cmd, dir) \
++	"loadfdt=" cmd " ${fdtaddr} " dir "${fdtfile} || " \
++		  cmd " ${fdtaddr} " dir "${fdtfile_fallback}\0"
++
++#endif	/* __CONFIG_LIBRETOUCH_H */

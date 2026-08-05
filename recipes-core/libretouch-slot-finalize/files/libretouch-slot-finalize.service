@@ -1,0 +1,12 @@
+[Unit]
+Description=Commit a successful boot on the device's Ping/Pong NAND layout
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/libretouch-slot-finalize
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

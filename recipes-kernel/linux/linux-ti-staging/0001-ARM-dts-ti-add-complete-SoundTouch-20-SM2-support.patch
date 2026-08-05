@@ -1,0 +1,1656 @@
+From d08b262bea0c25bb96cb07bf582e91a43c1ebbd4 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Thu, 30 Jul 2026 22:21:34 +0000
+Subject: [PATCH] ARM: dts: ti: add complete SoundTouch 20 SM2 support
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ arch/arm/boot/dts/ti/omap/Makefile            |   5 +-
+ arch/arm/boot/dts/ti/omap/common-scm.dts      |  41 ++
+ arch/arm/boot/dts/ti/omap/common-sm2.dts      |  39 ++
+ .../boot/dts/ti/omap/libretouch-common.dtsi   | 253 +++++++
+ arch/arm/boot/dts/ti/omap/scm-common.dtsi     | 323 +++++++++
+ arch/arm/boot/dts/ti/omap/sm2-common.dtsi     | 290 ++++++++
+ arch/arm/boot/dts/ti/omap/spotty-sm2.dts      | 636 ++++++++++++++++++
+ 7 files changed, 1586 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm/boot/dts/ti/omap/common-scm.dts
+ create mode 100644 arch/arm/boot/dts/ti/omap/common-sm2.dts
+ create mode 100644 arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
+ create mode 100644 arch/arm/boot/dts/ti/omap/scm-common.dtsi
+ create mode 100644 arch/arm/boot/dts/ti/omap/sm2-common.dtsi
+ create mode 100644 arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+
+diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
+index 59e8cfcdc560..1f8b1704e748 100644
+--- a/arch/arm/boot/dts/ti/omap/Makefile
++++ b/arch/arm/boot/dts/ti/omap/Makefile
+@@ -126,7 +126,10 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+ 	am335x-sbc-t335.dtb \
+ 	am335x-sl50.dtb \
+ 	am335x-wega-rdk.dtb \
+-	am335x-osd3358-sm-red.dtb
++	am335x-osd3358-sm-red.dtb \
++	spotty-sm2.dtb \
++	common-sm2.dtb \
++	common-scm.dtb
+ dtb-$(CONFIG_SOC_AM43XX) += \
+ 	am43x-epos-evm.dtb \
+ 	am437x-cm-t43.dtb \
+diff --git a/arch/arm/boot/dts/ti/omap/common-scm.dts b/arch/arm/boot/dts/ti/omap/common-scm.dts
+new file mode 100644
+index 000000000000..bedce4805566
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/common-scm.dts
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Bose SoundTouch, SCM module -- boot-only device tree.
++ *
++ * libretouch-common.dtsi (SoC, DRAM, NAND and the USB host port) plus
++ * scm-common.dtsi (the pinmux those nodes reference, and the module's own
++ * peripherals), which together are all the kernel needs to reach a root
++ * filesystem on a USB stick and to reflash the device.  Board peripherals are
++ * deliberately absent; a board that wants them uses its own .dts.  Every SCM
++ * board boots with this tree, which is what makes it the starting point for
++ * bringing up a new one.
++ *
++ * SCM routes the shared signals -- console, SPI, McASP -- to different balls
++ * than SM2 does, so this tree and common-sm2.dts are not interchangeable even
++ * though everything above the pinmux is identical.
++ *
++ * The name is deliberate: the bootloader loads <variant>_<module>.dtb, the
++ * variant coming from the board's manufacturing data, and falls back to
++ * "common" whenever that says nothing it recognises -- so this tree is
++ * common_scm.dtb on every medium it is installed on, and needs no special
++ * case anywhere in the boot path.
++ *
++ * The command line below is a fallback, used only when the bootloader hands
++ * the kernel no ATAG list; when it does, CONFIG_ARM_ATAG_DTB_COMPAT replaces
++ * it with whatever the bootloader set.  Both spellings have to agree, hence
++ * the ext3 root on /dev/sda2.
++ */
++
++/dts-v1/;
++
++#include "libretouch-common.dtsi"
++#include "scm-common.dtsi"
++
++/ {
++	model = "Bose Soundtouch SCM (boot-only)";
++	compatible = "libretouch,scm-common", "ti,am33xx";
++
++	chosen {
++		bootargs = "console=ttyO3,115200n8 root=/dev/sda2 rw rootfstype=ext3 rootwait usb-storage.delay_use=1";
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/common-sm2.dts b/arch/arm/boot/dts/ti/omap/common-sm2.dts
+new file mode 100644
+index 000000000000..320427e48aeb
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/common-sm2.dts
+@@ -0,0 +1,39 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Bose SoundTouch, SM2 module -- boot-only device tree.
++ *
++ * libretouch-common.dtsi (SoC, DRAM, NAND and the USB host port) plus
++ * sm2-common.dtsi (the pinmux those nodes reference, and the module's own
++ * peripherals), which together are all the kernel needs to reach a root
++ * filesystem on a USB stick and to reflash the device.  Board peripherals are
++ * deliberately absent; a board that wants them uses its own .dts (e.g.
++ * spotty-sm2.dts).  Every SM2 board boots with this tree, which is what
++ * makes it the starting point for bringing up a new one.
++ *
++ * The name is deliberate: the bootloader loads <variant>_<module>.dtb, the
++ * variant coming from the board's manufacturing data, and falls back to
++ * "common" whenever that says nothing it recognises -- so this tree is
++ * common_sm2.dtb on every medium it is installed on, and needs no special
++ * case anywhere in the boot path.
++ *
++ * The command line below is a fallback, used only when the bootloader hands
++ * the kernel no ATAG list; when it does, CONFIG_ARM_ATAG_DTB_COMPAT replaces
++ * it with whatever the bootloader set.  Both spellings have to agree, hence
++ * the ext3 root on /dev/sda2.
++ *
++ * common-scm.dts is the same tree for the other module family.
++ */
++
++/dts-v1/;
++
++#include "libretouch-common.dtsi"
++#include "sm2-common.dtsi"
++
++/ {
++	model = "Bose Soundtouch SM2 (boot-only)";
++	compatible = "libretouch,sm2-common", "ti,am33xx";
++
++	chosen {
++		bootargs = "console=ttyO3,115200n8 root=/dev/sda2 rw rootfstype=ext3 rootwait usb-storage.delay_use=1";
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
+new file mode 100644
+index 000000000000..8dc24075fd82
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
+@@ -0,0 +1,253 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Hardware shared by every Bose SoundTouch 20 board, SM2 or SCM module alike: the
++ * AM335x SoC, the DRAM, the NAND flash with its partition map, the USB host
++ * port and the UART3 debug console -- i.e. everything needed to boot a
++ * kernel and to reflash the device.  The two module families route these
++ * same signals to different physical pins, so the pinctrl entries
++ * themselves live in sm2-common.dtsi / scm-common.dtsi (included alongside
++ * this file) under the shared label names (uart3_pins, usb0_pins_default,
++ * nandflash_pins_s0, ...) referenced below.  Board-specific peripherals
++ * (audio, display, keypad, WiFi/BT, IR, ethernet, PMIC) belong in the
++ * including .dts.
++ */
++
++#include "am33xx.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++	/*
++	 * 128 MB.  The NAND/USB boot paths tolerate a wrong value here because
++	 * U-Boot rewrites this node from its own DRAM detection
++	 * (fdt_fixup_memory_banks()) whenever bootm is handed an fdt, and a
++	 * "mem=128M" command line would also override it.  Neither applies when
++	 * the DTB is appended to the zImage, so the real size has to be here.
++	 */
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x80000000 0x8000000>; /* 128 MB */
++	};
++
++	/*
++	 * Persistent store for the console log and for oops/panic records, so a
++	 * failure that never reaches the UART -- or that kills it -- can still be
++	 * read back after a reset from /sys/fs/pstore.  DRAM keeps its contents
++	 * across a warm reset, and this region is left out of the kernel's
++	 * allocator, so whatever was written survives into the next boot.
++	 *
++	 * Placed just below loadaddr (0x82000000).  The top of DRAM is not
++	 * usable: U-Boot relocates itself, its heap and its stack there, and
++	 * bootm relocates the ramdisk to sit directly underneath -- on
++	 * spotty-usb that is a 16.5 MB initramfs.bin, which reaches well past
++	 * 0x87000000.  The bottom is taken by the images U-Boot loads
++	 * (kloadaddr 0x80007fc0, loadaddr 0x82000000) and by the decompressed
++	 * kernel, which grows upward from 0x80008000; when the uImage is loaded
++	 * at kloadaddr the decompressor also relocates the compressed image to
++	 * just past the kernel's end, currently around 0x81200000.  That leaves
++	 * the stretch below loadaddr free at every point in the boot, and
++	 * -- unlike the top of DRAM -- untouched by U-Boot on a warm reset, so
++	 * a log written before a reboot is still there afterwards.
++	 *
++	 * The margin here is the kernel's own size.  If the decompressed image
++	 * ever grows past ~31 MB this has to move.
++	 */
++	reserved-memory {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		ramoops@81f80000 {
++			compatible = "ramoops";
++			reg = <0x81f80000 0x80000>;	/* 512 KB */
++			console-size = <0x40000>;	/* 256 KB */
++			record-size = <0x8000>;		/*  32 KB per oops/panic */
++			pmsg-size = <0x8000>;		/*  32 KB for userspace */
++		};
++	};
++
++	chosen {
++		stdout-path = &uart3;
++		/*
++		 * ttyO3, not ttyS3: the console is driven by omap-serial
++		 * (CONFIG_SERIAL_OMAP), because the on-flash U-Boot environment
++		 * hardcodes console=ttyO3.
++		 */
++		bootargs = "console=ttyO3,115200n8";
++	};
++};
++
++&ocp {
++	/* SGX530 GPU not populated on this board */
++	target-module@56000000 {
++		status = "disabled";
++	};
++};
++
++&am33xx_pinmux {
++	/*
++	 * NAND is wired straight to the GPMC controller's dedicated pins on
++	 * the mainboard, not through the swappable SM2/SCM module connector,
++	 * so unlike every other pin group here it really is identical on
++	 * both module families.
++	 */
++	nandflash_pins_s0: nandflash-s0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD0, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD1, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD2, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD3, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD4, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD5, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD6, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD7, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WAIT0, PIN_INPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN0, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_ADVN_ALE, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_OEN_REN, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WEN, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN0_CLE, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++};
++
++&uart3 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&uart3_pins>;
++	pinctrl-1 = <&uart3_pins_sleep>;
++	fifo-trigger-level = <0x10>;
++	current-speed = <115200>;
++	status = "okay";
++};
++
++&usb0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&usb0_pins_default>;
++	dr_mode = "otg";
++	status = "okay";
++};
++
++&usb1 {
++	status = "disabled";
++};
++
++&elm {
++	status = "okay";
++};
++
++&sham {
++	status = "okay";
++};
++
++&aes {
++	status = "okay";
++};
++
++&gpmc {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&nandflash_pins_s0>;
++	ranges = <0 0 0x08000000 0x1000000>;	/* CS0: 16MB for NAND */
++
++	nand@0,0 {
++		compatible = "ti,omap2-nand";
++		reg = <0 0 4>; /* CS0, offset 0, IO size 4 */
++		interrupt-parent = <&gpmc>;
++		interrupts = <0 IRQ_TYPE_NONE>, /* fifoevent */
++			     <1 IRQ_TYPE_NONE>;	/* termcount */
++		rb-gpios = <&gpmc 0 GPIO_ACTIVE_HIGH>; /* gpmc_wait0 */
++		ti,nand-xfer-type = "prefetch-dma";
++		ti,nand-ecc-opt = "bch8";
++		ti,elm-id = <&elm>;
++		nand-bus-width = <8>;
++		gpmc,device-width = <1>;
++		gpmc,sync-clk-ps = <0>;
++		gpmc,cs-on-ns = <0>;
++		gpmc,cs-rd-off-ns = <30>;
++		gpmc,cs-wr-off-ns = <30>;
++		gpmc,adv-on-ns = <0>;
++		gpmc,adv-rd-off-ns = <30>;
++		gpmc,adv-wr-off-ns = <30>;
++		gpmc,we-on-ns = <0>;
++		gpmc,we-off-ns = <20>;
++		gpmc,oe-on-ns = <0>;
++		gpmc,oe-off-ns = <20>;
++		gpmc,access-ns = <30>;
++		gpmc,rd-cycle-ns = <30>;
++		gpmc,wr-cycle-ns = <30>;
++		gpmc,bus-turnaround-ns = <0>;
++		gpmc,cycle2cycle-delay-ns = <0>;
++		gpmc,clk-activation-ns = <0>;
++		gpmc,wr-access-ns = <30>;
++		gpmc,wr-data-mux-bus-ns = <0>;
++
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		partition@0 {
++			label = "NAND.SPL";
++			reg = <0x00 0x20000>;
++		};
++
++		partition@1 {
++			label = "NAND.SPL.backup1";
++			reg = <0x20000 0x20000>;
++		};
++
++		partition@2 {
++			label = "NAND.SPL.backup2";
++			reg = <0x40000 0x20000>;
++		};
++
++		partition@3 {
++			label = "NAND.SPL.backup3";
++			reg = <0x60000 0x20000>;
++		};
++
++		partition@4 {
++			label = "NAND.U-Boot";
++			reg = <0x80000 0x1e0000>;
++		};
++
++		partition@5 {
++			label = "NAND.U-Boot-Env";
++			reg = <0x260000 0x20000>;
++		};
++
++		partition@6 {
++			label = "NAND.Kernel-Ping";
++			reg = <0x280000 0x500000>;
++		};
++
++		partition@7 {
++			label = "NAND.Kernel-Pong";
++			reg = <0x780000 0x500000>;
++		};
++
++		partition@8 {
++			label = "NAND.File-System-Ping";
++			reg = <0xc80000 0x6000000>;
++		};
++
++		partition@9 {
++			label = "NAND.File-System-Pong";
++			reg = <0x6c80000 0x6000000>;
++		};
++
++		partition@10 {
++			label = "NAND.Persistent-Storage";
++			reg = <0xcc80000 0x2600000>;
++		};
++
++		partition@11 {
++			label = "NAND.Update-Staging";
++			reg = <0xf280000 0xb80000>;
++		};
++
++		partition@12 {
++			label = "NAND.Manufacturing-Data";
++			reg = <0xfe00000 0x40000>;
++		};
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+new file mode 100644
+index 000000000000..352a2bf9231f
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+@@ -0,0 +1,323 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Hardware shared by every Common Module (SCM) board: the pinmux
++ * entries for the signals libretouch-common.dtsi's shared nodes reference
++ * (uart3_pins, usb0_pins_default -- NAND's pins turned out identical on
++ * both module families, so those live in libretouch-common.dtsi itself), plus
++ * the peripherals that are part of the SCM module itself rather than any
++ * individual board -- the AIC3256 codec's SPI0 bus (shared with the
++ * "libretouch,airplay" wireless companion, also on SPI0), the OLED's SPI1 bus,
++ * and the tps65910 PMIC on I2C2.  Unlike SM2, SCM has no SDIO-attached
++ * WiFi: all three MMC controllers are disabled and the radio talks over
++ * the SPI0 "airplay" device instead.
++ *
++ * The two module families do not share pin offsets even for identically-named
++ * signals: UART3 console, SPI0/1 and McASP route to different balls on the
++ * AM3358, so the pin register values here are specific to SCM and are not
++ * reused from SM2. NAND is the one exception (see libretouch-common.dtsi): it's
++ * wired straight to the GPMC controller's dedicated pins on the mainboard
++ * rather than through the module connector, so it's identical on both.  Must
++ * be included together with libretouch-common.dtsi.  Board-specific children
++ * (which codec .cfg, keypad/LED wiring) belong in the board .dts.
++ */
++
++&am33xx_pinmux {
++
++	uart3_pins: uart3-pins {
++		/*
++		 * The SCM console (physical/schematic "UART3", hwmod uart4,
++		 * same &uart3 node as SM2) rides on the MMC0_DAT0/DAT1 balls
++		 * instead of a dedicated UART pin -- SCM has no SD/MMC use at
++		 * all (see mmc note above), freeing these for reuse.
++		 */
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT1, PIN_INPUT_PULLUP, MUX_MODE3) /* rxd */
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT0, PIN_OUTPUT_PULLDOWN, MUX_MODE3) /* txd */
++		>;
++	};
++
++	uart3_pins_sleep: uart3-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	usb0_pins_default: usb0_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB0_DRVVBUS, PIN_OUTPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLUP, MUX_MODE7)
++		>;
++	};
++
++	usb0_pins_sleep: usb0-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB0_DRVVBUS, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	/*
++	 * NAND's default-state pins (nandflash_pins_s0) turned out identical
++	 * to SM2's once SM2 also muxed GPMC_WPN, so that group now lives in
++	 * libretouch-common.dtsi instead of being duplicated here.
++	 */
++	nandflash_pins_s0_sleep: nandflash-s0-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD2, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD3, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD4, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD5, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD6, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD7, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WAIT0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_ADVN_ALE, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_OEN_REN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WEN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN0_CLE, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	spi0_pins: spi0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_SPI0_SCLK, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS0, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS1, PIN_INPUT_PULLUP, MUX_MODE0)
++		>;
++	};
++
++	spi0_pins_sleep: spi0-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_SPI0_SCLK, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	spi1_pins: spi1-pins {
++		/*
++		 * SPI1 on SCM only carries the OLED (SM2 uses it for OLED
++		 * *and* the codec; SCM's codec is on SPI0 instead). Just two
++		 * signals are muxed -- clock and MOSI -- the display's chip
++		 * select is bit-banged over a plain GPIO instead of a native
++		 * SPI CS line.
++		 */
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_ECAP0_IN_PWM0_OUT, PIN_INPUT_PULLDOWN, MUX_MODE4) /* spi1_sclk */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_FSX, PIN_INPUT_PULLDOWN, MUX_MODE3) /* spi1_d0 */
++		>;
++	};
++
++	spi1_pins_sleep: spi1-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_ECAP0_IN_PWM0_OUT, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_FSX, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	i2c2_pins: i2c2-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT | SLEWCTRL_SLOW, MUX_MODE3)
++			AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT | SLEWCTRL_SLOW, MUX_MODE3)
++		>;
++	};
++
++	i2c2_pins_sleep: i2c2-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	mcasp0_pins: mcasp0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A10, PIN_INPUT_PULLDOWN, MUX_MODE6)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_OUTPUT, MUX_MODE6) /* mcasp0_fsx */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_INPUT_PULLDOWN, MUX_MODE2)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR1, PIN_INPUT_PULLDOWN, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++
++	mcasp0_pins_sleep: mcasp0-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A10, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	mcasp1_pins: mcasp1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_aclkx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_fsx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE5) /* mcasp1_axr0 */
++		>;
++	};
++
++	mcasp1_pins_sleep: mcasp1-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++};
++
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi0_pins>;
++	ti,spi-num-cs = <2>;
++	ti,pindir-d0-out-d1-in;
++
++	status = "okay";
++
++	/*
++	 * Identical across all four SCM boards (spotty, lisa, mojo, taigan):
++	 * same pins, frequency and chip-select.  The AIC3256 codec sits on
++	 * cs1 of this same bus; it's board-specific (firmware-name differs
++	 * per board, and it's the least-verified part of this file) so it's
++	 * left for the board .dts to add.
++	 */
++	airplay@0 {
++		compatible = "libretouch,airplay";
++		reg = <0x00>;
++		spi-max-frequency = <1000000>;
++		spi-cpha;
++		spi-cpol;
++		status = "okay";
++	};
++};
++
++&spi1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi1_pins>;
++	ti,spi-num-cs = <2>;
++	ti,pindir-d0-out-d1-in;
++
++	status = "okay";
++};
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_pins>;
++
++	status = "okay";
++	clock-frequency = <100000>;
++
++	tps65910@2d {
++		reg = <0x2d>;
++		compatible = "ti,tps65910";
++
++		/*
++		 * vcc1..vccio-supply should be tied to a board-level 5V rail
++		 * phandle; add those once the input supply is modeled in a
++		 * board .dts.
++		 */
++
++		regulators {
++			#address-cells = <0x01>;
++			#size-cells = <0x00>;
++
++			regulator@0 {
++				reg = <0x00>;
++				regulator-compatible = "vrtc";
++				regulator-always-on;
++			};
++
++			regulator@1 {
++				reg = <0x01>;
++				regulator-compatible = "vio";
++				regulator-always-on;
++			};
++
++			regulator@2 {
++				reg = <0x02>;
++				regulator-compatible = "vdd1";
++				regulator-name = "vdd_mpu";
++				regulator-min-microvolt = <600000>;
++				regulator-max-microvolt = <1500000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			regulator@3 {
++				reg = <0x03>;
++				regulator-compatible = "vdd2";
++				regulator-name = "vdd_core";
++				regulator-min-microvolt = <600000>;
++				regulator-max-microvolt = <1500000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			regulator@4 {
++				reg = <0x04>;
++				regulator-compatible = "vdd3";
++				regulator-name = "vdd3";
++				regulator-boot-on;
++			};
++
++			regulator@5 {
++				reg = <0x05>;
++				regulator-compatible = "vdig1";
++				regulator-always-on;
++			};
++
++			regulator@6 {
++				reg = <0x06>;
++				regulator-compatible = "vdig2";
++				regulator-always-on;
++			};
++
++			regulator@7 {
++				reg = <0x07>;
++				regulator-compatible = "vpll";
++				regulator-always-on;
++			};
++
++			regulator@8 {
++				reg = <0x08>;
++				regulator-compatible = "vdac";
++				regulator-always-on;
++			};
++
++			regulator@9 {
++				reg = <0x09>;
++				regulator-compatible = "vaux1";
++				regulator-always-on;
++			};
++
++			regulator@10 {
++				reg = <0x0a>;
++				regulator-compatible = "vaux2";
++				regulator-always-on;
++			};
++
++			regulator@11 {
++				reg = <0x0b>;
++				regulator-compatible = "vaux33";
++				regulator-always-on;
++			};
++
++			regulator@12 {
++				reg = <0x0c>;
++				regulator-compatible = "vmmc";
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <3000000>;
++				regulator-always-on;
++			};
++		};
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/sm2-common.dtsi b/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
+new file mode 100644
+index 000000000000..3164389f063f
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
+@@ -0,0 +1,290 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Hardware shared by every SM2 module board: the pinmux entries
++ * for the signals libretouch-common.dtsi's shared nodes reference (uart3_pins,
++ * usb0_pins_default -- NAND's pins are identical on both module families,
++ * so those live in libretouch-common.dtsi itself), plus the peripherals that
++ * are part of the SM2 module itself rather than any individual board -- the
++ * AIC3256 codec's SPI1 bus, the ncp6922 PMIC on I2C1, and the WL18xx WiFi/BT
++ * combo on MMC1.  This module is common to the SM2 board family (spotty,
++ * bardeen, binky, burns, lisa, mojo, rhino).  Must be included together with
++ * libretouch-common.dtsi.  Board-specific children (which codec .cfg, whether
++ * the OLED is populated, keypad/LED/ethernet wiring) belong in the board
++ * .dts.
++ */
++
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++
++	vbat: fixedregulator0 {
++		compatible = "regulator-fixed";
++		regulator-name = "vbat";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-boot-on;
++	};
++
++	lis3_reg: fixedregulator1 {
++		compatible = "regulator-fixed";
++		regulator-name = "lis3_reg";
++		regulator-boot-on;
++	};
++
++	wlan_en_reg: fixedregulator2 {
++		compatible = "regulator-fixed";
++		regulator-name = "wlan-en-regulator";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++
++		/* WLAN_EN GPIO for this board - Bank1, pin30 */
++		gpio = <&gpio1 0x1e 0>;
++
++		/* WLAN card specific delay */
++		startup-delay-us = <70000>;
++		enable-active-high;
++	};
++};
++
++&am33xx_pinmux {
++
++	uart3_pins: uart3-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD2, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS1, PIN_INPUT_PULLUP, MUX_MODE1)
++		>;
++	};
++
++	uart3_pins_sleep: uart3-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD2, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_CS1, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	usb0_pins_default: usb0_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_USB0_DRVVBUS, PIN_OUTPUT, MUX_MODE0)
++		>;
++	};
++
++	i2c1_pins: i2c1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_RXD, PIN_INPUT | SLEWCTRL_FAST, MUX_MODE3)
++			AM33XX_PADCONF(AM335X_PIN_UART1_TXD, PIN_INPUT | SLEWCTRL_FAST, MUX_MODE3)
++		>;
++	};
++
++	spi1_pins: spi1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_ECAP0_IN_PWM0_OUT, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_sclk */
++			AM33XX_PADCONF(AM335X_PIN_UART0_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d0 (MOSI) */
++			AM33XX_PADCONF(AM335X_PIN_UART0_RTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d1 (MISO) */
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_cs0, OLED */
++			AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_cs1, AIC3256 codec */
++		>;
++	};
++
++	mcasp0_pins: mcasp0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA13, PIN_INPUT_PULLDOWN, MUX_MODE3) /* mcasp0_fsr */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA14, PIN_INPUT_PULLDOWN, MUX_MODE3) /* mcasp0_axr1 */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA15, PIN_OUTPUT, MUX_MODE3) /* mcasp0_ahclkx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_COL, PIN_INPUT_PULLDOWN, MUX_MODE6) /* mcasp0_axr2 */
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_CLK, PIN_OUTPUT, MUX_MODE6) /* mcasp0_aclkx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_OUTPUT, MUX_MODE6) /* mcasp0_fsx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD3, PIN_INPUT_PULLDOWN, MUX_MODE6) /* mcasp0_axr0 */
++		>;
++	};
++
++	mcasp0_pins_sleep: mcasp0-pins-sleep {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA13, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA14, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA15, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_COL, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD3, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	mcasp1_pins: mcasp1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_DV, PIN_OUTPUT, MUX_MODE4) /* mcasp1_aclkx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD3, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_fsx */
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD2, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_axr0 */
++		>;
++	};
++
++	mcasp1_pins_sleep: mcasp1-sleep-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_CRS, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MII1_COL, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_RMII1_REF_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	wl12xx_pins: wl12xx_pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN1, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT, MUX_MODE7)
++		>;
++	};
++
++	mmc1_pins: mmc1-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT3, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT2, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT1, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_DAT0, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_CLK, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MMC0_CMD, PIN_INPUT_PULLUP, MUX_MODE0)
++		>;
++	};
++
++	/* disp_pwr, gpio2_23 -- the display rail's enable, not a PMIC signal */
++	disp_pwr_pins: disp-pwr-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_HSYNC, PIN_OUTPUT, MUX_MODE7)
++		>;
++	};
++};
++
++/*
++ * The module has two converters for three supplies, so dcdc2 carries VDD_MPU
++ * and VDD_CORE together at a fixed 1.1 V -- the arrangement TI documents for
++ * designs that do not scale voltage.  VDD_CORE is what makes it fixed: raising
++ * the rail for a faster MPU OPP would take the core logic with it.
++ *
++ * The cpu node therefore deliberately has no cpu0-supply.  cpufreq-dt finds no
++ * regulator and scales frequency alone, which is safe for every OPP the
++ * silicon can run at 1.1 V and an undervolt for every OPP above it.  Disable
++ * the latter here; left alone, ti-cpufreq would offer whichever of them the
++ * efuse speed grade allows and the first switch into one would hang the MPU.
++ */
++&cpu0_opp_table {
++	/* OPP120, 1.2 V */
++	opp-120-600000000 {
++		status = "disabled";
++	};
++
++	opp-120-720000000 {
++		status = "disabled";
++	};
++
++	/* OPP Turbo, 1.26 V */
++	opp-720000000 {
++		status = "disabled";
++	};
++
++	opp-800000000 {
++		status = "disabled";
++	};
++
++	/* OPP Nitro, 1.325 V */
++	opp-1000000000 {
++		status = "disabled";
++	};
++};
++
++&spi1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi1_pins>;
++	ti,spi-num-cs = <2>;
++	/* Tell the omap2-mcspi driver that D0=output (MOSI) and D1=input (MISO).
++	 * Without this, D0=input and D1=output (default), which swaps MOSI/MISO
++	 * and causes all register reads to return 0xFF. */
++	ti,pindir-d0-out-d1-in;
++
++	status = "okay";
++};
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_pins>;
++
++	status = "okay";
++	clock-frequency = <100000>;
++
++	/*
++	 * NCP6922CD.  All four rails come up from the PMIC's factory fuse
++	 * defaults before the SoC is out of reset, and dcdc1/dcdc2 rail the
++	 * DDR and the SoC itself, so none of them may ever be switched off or
++	 * retargeted.  Each range below pins the rail to the single voltage it
++	 * is fused to, which leaves the framework nothing to move it to, and
++	 * every rail is regulator-always-on so that init completing does not
++	 * take the ones without a consumer down with it.
++	 */
++	pmic: pmic@18 {
++		compatible = "onnn,ncp6922c";
++		reg = <0x18>;
++
++		pvin1-supply = <&vbat>;
++		pvin2-supply = <&vbat>;
++		vin3-supply = <&vbat>;
++		vin4-supply = <&vbat>;
++
++		regulators {
++			v1_5d_reg: dcdc1 {
++				regulator-name = "v1_5d";
++				regulator-min-microvolt = <1500000>;
++				regulator-max-microvolt = <1500000>;
++				regulator-initial-mode = <0>; /* auto PFM/PWM */
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			v1_1d_reg: dcdc2 {
++				regulator-name = "v1_1d";
++				regulator-min-microvolt = <1100000>;
++				regulator-max-microvolt = <1100000>;
++				regulator-initial-mode = <0>; /* auto PFM/PWM */
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			v1_8d_reg: ldo3 {
++				regulator-name = "v1_8d";
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			v3_3d_reg: ldo4 {
++				regulator-name = "v3_3d";
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++		};
++	};
++};
++
++&mmc1 {
++	status = "okay";
++	vmmc-supply = <&wlan_en_reg>;
++	bus-width = <4>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc1_pins &wl12xx_pins>;
++	non-removable;
++	/*
++	 * Leave the WiLink powered across suspend.  wlcore only advertises
++	 * WoWLAN when the SDIO host reports MMC_PM_KEEP_POWER, and without
++	 * that advertisement there are no RX filters to install, so every
++	 * frame the chip saw would have to wake the system -- or nothing
++	 * could.  The out-of-band interrupt below is on gpio0, which is in
++	 * the wakeup domain and so survives deep sleep.
++	 */
++	keep-power-in-suspend;
++
++	wlcore@0 {
++		compatible = "ti,wl1835";
++		reg = <0x02>;
++		interrupt-parent = <&gpio0>;
++		interrupts = <31 IRQ_TYPE_EDGE_FALLING>;
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+new file mode 100644
+index 000000000000..a301a2cf6f51
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+@@ -0,0 +1,636 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/dts-v1/;
++
++/*
++ * SoC, DRAM, NAND, USB host and the UART3 console come from
++ * libretouch-common.dtsi; the SM2 module's own pinmux, AIC3256/SPI1 bus, ncp6922
++ * PMIC and WL18xx WiFi/BT come from sm2-common.dtsi (shared with every other
++ * SM2 board).  Only spotty's own peripherals (keypad, LEDs, IR, ethernet,
++ * OLED/codec config) are below.
++ */
++#include "libretouch-common.dtsi"
++#include "sm2-common.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Bose Soundtouch 20 (spotty_sm2)";
++	compatible = "libretouch,sm2", "libretouch,spotty_sm2", "ti,am33xx";
++
++	sound {
++		compatible = "libretouch,sm2-audio";
++		mute-gpios = <&gpio2 8 GPIO_ACTIVE_LOW>;   /* mute_out, GPIO 72 */
++		dac-adc-reset-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>; /* dac_adc_reset, GPIO 74 */
++		psm-disable-gpios = <&gpio2 13 GPIO_ACTIVE_HIGH>; /* psm_disable, GPIO 77 */
++
++		cpu {
++			sound-dai = <&mcasp0>;
++		};
++
++		codec {
++			sound-dai = <&aic3256>;
++		};
++	};
++
++	/* Display power rail, switched by a GPIO off the board's 3.3 V supply */
++	disp_3v3: oled-power {
++		compatible = "regulator-fixed";
++		regulator-name = "disp_3v3";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&disp_pwr_pins>;
++		gpio = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* disp_pwr, GPIO 87 */
++		enable-active-high;
++	};
++
++	pwm_white: pwm-white {
++		compatible = "ti,omap-dmtimer-pwm";
++		#pwm-cells = <3>;
++		ti,timers = <&timer4>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&timer4_pins>;
++	};
++
++	led-controller {
++		compatible = "pwm-leds";
++
++		uledw {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_WHITE>;
++			pwms = <&pwm_white 0 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++
++		uledy {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_YELLOW>;
++			pwms = <&ehrpwm1 1 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++	};
++
++	keypad {
++		compatible = "gpio-matrix-keypad";
++		pinctrl-names = "default";
++		pinctrl-0 = <&keypad_pins_default>;
++		debounce-delay-ms = <2>;
++		col-scan-delay-us = <100>;
++		drive-inactive-cols;
++		linux,no-autorepeat;
++
++		col-gpios = <&gpio1 28 GPIO_ACTIVE_HIGH  /* GPIO 60 = strobe0 */
++			     &gpio1 12 GPIO_ACTIVE_HIGH  /* GPIO 44 = strobe1 */
++			     &gpio1 13 GPIO_ACTIVE_HIGH>; /* GPIO 45 = strobe2 */
++
++		row-gpios = <&gpio0 23 GPIO_ACTIVE_LOW  /* GPIO 23 = switchin0 */
++			     &gpio0 26 GPIO_ACTIVE_LOW  /* GPIO 26 = switchin1 */
++			     &gpio0 22 GPIO_ACTIVE_LOW>; /* GPIO 22 = switchin2 */
++
++		linux,keymap = <
++			MATRIX_KEY(0, 0, KEY_VOLUMEUP)
++			MATRIX_KEY(1, 0, KEY_3)
++			/* KEY_POWER would shut down the system. */
++			MATRIX_KEY(2, 0, KEY_MODE)
++			MATRIX_KEY(0, 1, KEY_VOLUMEDOWN)
++			MATRIX_KEY(1, 1, KEY_2)
++			MATRIX_KEY(2, 1, KEY_1)
++			MATRIX_KEY(0, 2, KEY_6)
++			MATRIX_KEY(1, 2, KEY_5)
++			MATRIX_KEY(2, 2, KEY_4)
++		>;
++
++		wakeup-source;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-names = "default";
++		pinctrl-0 = <&power_button_pins>;
++
++		aux {
++			label = "Aux";
++			gpios = <&gpio0 27 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_AUX>;
++			wakeup-source;
++		};
++	};
++
++};
++
++&am33xx_pinmux {
++
++	uart0_pins: uart0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART0_RXD, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_UART0_TXD, PIN_OUTPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	uart2_pins: uart2-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_I2C0_SDA, PIN_INPUT_PULLUP, MUX_MODE2)
++			AM33XX_PADCONF(AM335X_PIN_I2C0_SCL, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_SCLK, PIN_INPUT_PULLUP, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++		>;
++	};
++
++	timer4_pins: timer4-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR0, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++		>;
++	};
++
++	timer7_pins: timer7-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR1, PIN_OUTPUT_PULLDOWN, MUX_MODE4)
++		>;
++	};
++
++	cpsw_default: cpsw-default-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_CRS, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD1, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_RMII1_REF_CLK, PIN_INPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	davinci_mdio_default: davinci-mdio-default-pins {
++		pinctrl-single,pins = <
++			/* MDIO */
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLUP | SLEWCTRL_FAST, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_OUTPUT_PULLUP, MUX_MODE0)
++		>;
++	};
++
++	davinci_mdio_sleep: davinci-mdio-sleep-pins {
++		pinctrl-single,pins = <
++			/* MDIO reset value */
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	keypad_pins_default: keypad_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD8, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD9, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD10, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN1, PIN_OUTPUT_PULLUP, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD12, PIN_OUTPUT_PULLUP, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD13, PIN_OUTPUT_PULLUP, MUX_MODE7)
++		>;
++	};
++	led_pins: led-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++	led_pins_pwm: led-pins-pwm {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++		>;
++	};
++	ssdspi_pins_default: ssdspi-pins-default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA9, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_9, oled_reset */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA12, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_12, oled_d_c */
++		>;
++	};
++
++	tscadc_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD15, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	gpio_pins_default: gpio_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA10, PIN_OUTPUT, MUX_MODE7)
++		>;
++	};
++
++	gpiodev_spotty_default: gpiodev_spotty_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7) /* gpio2_1, microbdet */
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio0_4, microbsel */
++		>;
++	};
++
++	power_button_pins: power-button-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD11, PIN_INPUT, MUX_MODE7)
++		>;
++	};
++
++
++};
++
++/*
++ * The micro-USB connector is routed through an external mux (select line
++ * "microbsel") instead of a fixed host or device port. "microbdet" reports
++ * which role is wanted: low means a USB peripheral (e.g. a USB drive) is
++ * present and the SoC should act as host.
++ */
++&usb0 {
++	pinctrl-0 = <&usb0_pins_default &gpiodev_spotty_default>;
++	id-gpios = <&gpio2 1 GPIO_ACTIVE_LOW>;
++	mux-sel-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_pins>;
++
++	status = "okay";
++
++	bluetooth {
++		compatible = "ti,wl1835-st";
++		enable-gpios = <&gpio1 31 GPIO_ACTIVE_HIGH>;
++		clocks = <&clk_32768_ck>;
++		clock-names = "ext_clock";
++
++		/* Optional: assign a specific Bluetooth device address. */
++		/*
++		 * nvmem-cells = <&bd_address>;
++		 * nvmem-cell-names = "bd-address";
++		 */
++	};
++};
++
++&uart0 {
++	compatible = "libretouch,ir";
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pins>;
++	clock-frequency = <48000000>;
++	bose,uart-poll-ms = <2>;
++	bose,frame-timeout-ms = <100>;
++	fifo-trigger-level = <0x1>;
++	wakeup-source;
++	status = "okay";
++
++	ir-key-standby {
++		label = "standby";
++		linux,code = <KEY_MODE>;
++		bose,pattern = /bits/ 8 <0x5d 0x77 0x5d 0xee 0x75>;
++	};
++
++	ir-key-aux {
++		label = "aux";
++		linux,code = <KEY_AUX>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0x77>;
++	};
++
++	ir-key-1 {
++		label = "1";
++		linux,code = <KEY_1>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0x77 0x77 0x77>;
++	};
++
++	ir-key-2 {
++		label = "2";
++		linux,code = <KEY_2>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0xd5>;
++	};
++
++	ir-key-3 {
++		label = "3";
++		linux,code = <KEY_3>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xd7 0x77 0x57>;
++	};
++
++	ir-key-4 {
++		label = "4";
++		linux,code = <KEY_4>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0x5d>;
++	};
++
++	ir-key-5 {
++		label = "5";
++		linux,code = <KEY_5>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0xd7>;
++	};
++
++	ir-key-6 {
++		label = "6";
++		linux,code = <KEY_6>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0x75 0x77 0xdd>;
++	};
++
++	ir-key-vol-up {
++		label = "vol_up";
++		linux,code = <KEY_VOLUMEUP>;
++		bose,pattern = /bits/ 8 <0x57 0xd5 0xae 0x77 0x77>;
++	};
++
++	ir-key-vol-down {
++		label = "vol_down";
++		linux,code = <KEY_VOLUMEDOWN>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0x77 0x77 0x5d>;
++	};
++
++	ir-key-play-pause {
++		label = "play_pause";
++		linux,code = <KEY_PLAYPAUSE>;
++		bose,pattern = /bits/ 8 <0x75 0x77 0xdd 0xd5 0xae>;
++	};
++
++	ir-key-back {
++		label = "back";
++		linux,code = <KEY_PREVIOUSSONG>;
++		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xee>;
++	};
++
++	ir-key-forward {
++		label = "forward";
++		linux,code = <KEY_NEXTSONG>;
++		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xae>;
++	};
++
++	ir-key-thumbs-down {
++		label = "thumbs_down";
++		linux,code = <KEY_PROG1>;
++		bose,pattern = /bits/ 8 <0x5d 0x5d 0xd7 0xff 0xee 0xdd>;
++	};
++
++	ir-key-thumbs-up {
++		label = "thumbs_up";
++		linux,code = <KEY_PROG2>;
++		bose,pattern = /bits/ 8 <0x5d 0xd7 0x5d 0xff 0xee 0xd7>;
++	};
++};
++
++&spi1 {
++	oled: ssd1306@0 {
++		/*
++		 * The Bose ssdspi path uses 0x15/0x75 addressing and packs
++		 * two 4-bit pixels per byte, which matches the grayscale
++		 * SSD132x family much better than the monochrome SSD1306 path.
++		 */
++		compatible = "solomon,ssd1327";
++		reg = <0>;
++		spi-max-frequency = <2000000>;
++		/* SPI mode 3 (CPOL=1, CPHA=1); use McSPI hardware chip select. */
++		spi-cpol;
++		spi-cpha;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&ssdspi_pins_default>;
++		reset-gpios = <&gpio2 9 GPIO_ACTIVE_LOW>;   /* oled_reset, GPIO 73 */
++		dc-gpios = <&gpio2 12 GPIO_ACTIVE_HIGH>;    /* oled_d_c, GPIO 76 */
++
++		vcc-supply = <&disp_3v3>;
++
++		solomon,width = <128>;
++		solomon,height = <96>;
++		solomon,com-offset = <32>;
++		solomon,page-offset = <0>;
++
++		/*
++		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
++		 * these DT properties entirely and hardcoded the SET_PHASE_LENGTH
++		 * register to 0x55 and SET_CLOCK_FREQ to 0x01 for all SSD132x parts
++		 * (drivers/gpu/drm/solomon/ssd130x.c). That's now fixed so these
++		 * properties actually reach the panel.
++		 *
++		 * Values below reproduce the old hardcoded bytes exactly (0x55 and
++		 * 0x01), so this change is DT-plumbing only - no behavior change yet:
++		 *   - dclk-div=2, dclk-frq=0  -> clock byte 0x01
++		 *   - prechargep1=5, prechargep2=5 -> phase-length byte 0x55
++		 *
++		 * Phase 1 is the panel's internal "reset" period before each row's
++		 * first pre-charge, measured in DCLKs. Every real-world SSD1327/
++		 * SSD1325 init sequence we found (u8g2's u8x8_d_ssd1327.c across
++		 * several panels incl. a 96-row one, and Adafruit's SSD1327 library)
++		 * uses Phase 1 = 1, vs. this driver's Phase 1 = 5 here. A longer
++		 * reset period leaves less of each row's fixed DCLK budget for the
++		 * actual pre-charge/drive phases, which is a plausible cause of
++		 * static-image flicker on this panel. Worth trying prechargep1 = 1
++		 * (byte 0x15) as the next experiment once this plumbing is verified.
++		 */
++		solomon,prechargep1 = <5>;
++		solomon,prechargep2 = <5>;
++		solomon,dclk-div = <2>;
++		solomon,dclk-frq = <0>;
++
++		status = "okay";
++	};
++
++	aic3256: libretouch-aic3256@1 {
++		#sound-dai-cells = <0>;
++		compatible = "libretouch,aic3256";
++		reg = <0x01>;
++		spi-max-frequency = <3000000>;
++		spi-cpha;
++
++		firmware-name = "spotty_sm2_normal.cfg";
++
++		reset-gpios = <&gpio2 22 GPIO_ACTIVE_LOW>; /* dsp_reset, GPIO 86 */
++	};
++};
++
++&mcasp0 {
++	#sound-dai-cells = <0>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mcasp0_pins>;
++	pinctrl-1 = <&mcasp0_pins_sleep>;
++
++	status = "okay";
++
++	op-mode = <0>;          /* MCASP_IIS_MODE */
++	/*
++	 * This board uses 2-slot TDM/I2S framing with slot count encoded by
++	 * AFSXCTL/AFSRCTL = 0x112/0x113 and active slot mask XTDM/RTDM = 0x3.
++	 * The McASP quirk code forces the matching 32-bit slot framing.
++	 */
++	tdm-slots = <2>;
++	/* serializers:
++	 *   AXR0: RX (capture from PCM1804 / codec ADC)
++	 *   AXR1: TX (playback to AK4384 / codec DAC)
++	 *   AXR2: RX (secondary capture — AUX passthrough)
++	 *   rest: inactive
++	 */
++	serial-dir = <
++		2  /* AXR0: RX */
++		1  /* AXR1: TX */
++		2  /* AXR2: RX */
++		0 0 0 0 0 0
++	>;
++	ti,keep-tx-active-for-capture;
++	dismod = <0>;
++	tx-num-evt = <32>;
++	rx-num-evt = <32>;
++};
++
++&mcasp1 {
++	#sound-dai-cells = <0>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mcasp1_pins>;
++	pinctrl-1 = <&mcasp1_pins_sleep>;
++
++	status = "okay";
++
++	op-mode = <0>;          /* MCASP_IIS_MODE */
++	tdm-slots = <2>;
++	/* 4 serializers */
++	serial-dir = <  /* 0: INACTIVE, 1: TX, 2: RX */
++		0 0 1 2
++	>;
++	tx-num-evt = <32>;
++	rx-num-evt = <32>;
++};
++
++&mac_sw {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&cpsw_default>;
++	/*pinctrl-1 = <&cpsw_sleep>;*/
++	status = "okay";
++};
++
++&davinci_mdio_sw {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&davinci_mdio_default>;
++	pinctrl-1 = <&davinci_mdio_sleep>;
++
++	ethphy0: ethernet-phy@0 {
++		reg = <0>;
++	};
++};
++
++&cpsw_port1 {
++	phy-handle = <&ethphy0>;
++	phy-mode = "rmii";
++	ti,dual-emac-pvid = <1>;
++};
++
++&cpsw_port2 {
++	 status = "disabled";
++};
++
++&gpio0 {
++	gpio-line-names =
++		"",
++		"",
++		"",
++		"",
++		"microbsel", /* 4 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"oled_ce", /* 12 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"switchin2", /* 22 */
++		"switchin0", /* 23 */
++		"",
++		"",
++		"switchin1", /* 26 */
++		"switchin3", /* 27 */
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++&gpio1 {
++	gpio-line-names =
++		"", /* 32, gpio1_0 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"strobe1", /* 44, gpio1_12 */
++		"strobe2", /* 45, gpio1_13 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"strobe0", /* 60, gpio1_28 */
++		"",
++		"wlan-en-regulator", /* 62, gpio1_30 */
++		"bt_enable"; /*63, gpio1_31 */
++};
++
++&gpio2 {
++	gpio-line-names =
++		"",
++		"microbdet", /* 65, gpio2_1 */
++		"time_sync", /* 66, gpio2_2 */
++		"",
++		"",
++		"",
++		"auth_resetn", /* 70, gpio2_6 */
++		"",
++		"mute_out", /* 72, gpio2_8 */
++		"oled_reset", /* 73, gpio2_9 */
++		"dac_adc_reset", /* 74, gpio2_10 */
++		"ampstby", /* 75, gpio2_11 */
++		"oled_d_c", /* 76, gpio2_12 */
++		"psm_disable", /* 77, gpio2_13 */
++		"",
++		"",
++		"",
++		"uledy", /* 81, gpio2_17 */
++		"",
++		"",
++		"",
++		"",
++		"dsp_reset", /* 86, gpio2_22 */
++		"disp_pwr", /* 87, gpio2_23 */
++		"ampfault", /* 88, gpio2_24 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++&epwmss1 {
++	status = "okay";
++};
++
++&ehrpwm1 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&led_pins_pwm>;
++};

@@ -1,0 +1,6 @@
+[Match]
+Driver=cdc_ether
+Property=ID_VENDOR_ID=5432 ID_MODEL_ID=1234
+
+[Link]
+Name=eth0

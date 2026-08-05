@@ -1,0 +1,1024 @@
+From 1a7268287d3e4dd70d00beb5b03ad63c42f459df Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 31 Jul 2026 22:53:04 +0000
+Subject: [PATCH] ASoC: libretouch: serve the SCM module from the same machine
+ driver
+
+The Bose products ship on two processor modules, SM2 and SCM, and the
+audio hardware is far more alike than different. Both put McASP0 in the
+same state -- AFSXCTL 0x112, AFSRCTL 0x113, ACLKXCTL 0xa3, AHCLKXCTL
+0x8001, RTDM/XTDM 3, RFMT/XFMT 0x80f0 -- so the whole clock tree, the
+46.875 kHz frame rate, the left-justified 2x32-bit framing and every
+sequencing rule this driver encodes carry over unchanged. Forking would
+duplicate ~560 of 601 lines, including the parts that were hardest to
+get right: the minimum buffer time that prevents underruns, the AK4384
+PDN-after-clocks work item, and the mute window around McASP re-arm.
+
+Extend it instead. Three things actually differ, and all three now come
+from the device tree:
+
+  - The codec's address. SM2 has it on spi1.1, SCM on spi0.1, and the
+    driver named "spi1.1" outright. The DAI link is now built from the
+    sound node's cpu/codec subnodes, which every board already had and
+    which the driver was ignoring.
+
+  - The capture serializer, AXR0 on SM2 and AXR2 on SCM, which is just
+    serial-dir on the McASP node and needs no driver change.
+
+  - The converter resets. SM2 wires the external ADC and DAC to one
+    shared line, SCM gives each its own; dac-adc-reset-gpios becomes a
+    GPIO array and the driver drives however many the board declares.
+
+Rename the module to snd-soc-libretouch and the Kconfig symbol to
+SND_SOC_LIBRETOUCH to match, keeping the libretouch,sm2-audio compatible
+and the LibretouchSM2 card name so existing device trees and asound
+configuration keep working. A board can override the card name with a
+"model" property.
+
+davinci-mcasp's board quirk wrote a literal PFUNC = 0x4200000c, which is
+SM2's value; SCM needs 0xe2000038. Take it from a new ti,pfunc property
+on the McASP node instead, and set it in spotty-sm2.dts. The register is
+left alone on a board that omits the property.
+
+Also fix the McASP1 signal comments in scm-common.dtsi. The pin values
+were right but all three names were shifted: MII1_TX_EN mode 4 is
+mcasp1_axr0, MII1_RXD1 mode 4 is mcasp1_fsr and MII1_RXD0 mode 5 is
+mcasp1_aclkr. The r-vs-x matters -- those are the receive section's
+clocks, which is what makes McASP1 a slave receiver.
+
+Compile-tested for sm2-usb; not yet exercised on SCM hardware.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/ti/omap/lisa-scm.dts        |  10 +-
+ arch/arm/boot/dts/ti/omap/scm-common.dtsi     |  33 +-
+ arch/arm/boot/dts/ti/omap/spotty-sm2.dts      |  11 +
+ sound/soc/ti/Kconfig                          |  14 +-
+ sound/soc/ti/Makefile                         |   4 +-
+ sound/soc/ti/davinci-mcasp.c                  |  43 +-
+ .../soc/ti/{libretouch-sm2.c => libretouch.c} | 416 ++++++++++++------
+ 7 files changed, 355 insertions(+), 176 deletions(-)
+ rename sound/soc/ti/{libretouch-sm2.c => libretouch.c} (54%)
+
+diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+index b3a0d3aa423e..284c663d0cb8 100644
+--- a/arch/arm/boot/dts/ti/omap/lisa-scm.dts
++++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+@@ -286,8 +286,14 @@ &gpio3 {
+  *   Audio.  The AIC3256 codec is on spi0 cs1 with its reset on gpio3_18 and
+  *   the converters' resets on gpio3_16 (ADC) and gpio3_19 (DAC); mute_out is
+  *   gpio1_17, the amplifier's standby and fault lines gpio1_23 and gpio1_24.
+- *   Playback additionally needs an ASoC machine driver for SCM -- the SM2 one
+- *   does not fit -- and the codec's coefficient set for this product.
++ *   The machine driver now covers SCM: a board wires it up with a sound node
++ *   compatible with "libretouch,scm-audio", cpu/codec subnodes naming mcasp0
++ *   and the codec, both converter resets in dac-adc-reset-gpios, and on the
++ *   mcasp0 node serial-dir with AXR2 (not AXR0) as the receive serializer
++ *   plus ti,pfunc = <0xe2000038>.  What is still missing for lisa is the
++ *   codec's coefficient set for this product: the codec driver requires a
++ *   firmware-name and refuses to probe without it, so the nodes are left out
++ *   until lisa_scm's DSP image can be provided.
+  *
+  *   No ethernet.  Unlike spotty, this board has no PHY: the MDC and MDIO balls
+  *   drive the two dimmable LEDs above, so mac_sw and davinci_mdio_sw stay off
+diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+index 32e236ae196e..54ec02dba7da 100644
+--- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+@@ -155,14 +155,22 @@ &am33xx_pinmux {
+ 		>;
+ 	};
+ 
++	/*
++	 * McASP0 carries the same signals as on SM2 but on substitute pads:
++	 * SCM's three converter reset lines occupy the MCASP0_ACLKR,
++	 * MCASP0_AXR0 and MCASP0_FSR balls as plain GPIOs (dsp_reset,
++	 * adc_reset and dac_reset), so fsx moves to MII1_RX_CLK and the
++	 * capture serializer is AXR2 on the MCASP0_AHCLKR ball rather than
++	 * AXR0. Boards must match that with serial-dir on the mcasp0 node.
++	 */
+ 	mcasp0_pins: mcasp0-pins {
+ 		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_A10, PIN_INPUT_PULLDOWN, MUX_MODE6)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_OUTPUT, MUX_MODE6) /* mcasp0_fsx */
+-			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_OUTPUT, MUX_MODE0)
+-			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_INPUT_PULLDOWN, MUX_MODE2)
+-			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR1, PIN_INPUT_PULLDOWN, MUX_MODE0)
+-			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_OUTPUT, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A10, PIN_INPUT_PULLDOWN, MUX_MODE6)     /* mcasp0_axr0 */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_CLK, PIN_OUTPUT, MUX_MODE6)          /* mcasp0_fsx */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_OUTPUT, MUX_MODE0)         /* mcasp0_aclkx */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_INPUT_PULLDOWN, MUX_MODE2) /* mcasp0_axr2 */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR1, PIN_INPUT_PULLDOWN, MUX_MODE0)  /* mcasp0_axr1 */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_OUTPUT, MUX_MODE0)        /* mcasp0_ahclkx */
+ 		>;
+ 	};
+ 
+@@ -177,11 +185,18 @@ &am33xx_pinmux {
+ 		>;
+ 	};
+ 
++	/*
++	 * McASP1 is a receive-only I2S slave on SCM: three pins, all inputs,
++	 * and no AHCLKR -- the far end supplies both the bit clock and the
++	 * frame sync, and there is no master clock on this link at all. Note
++	 * these are the *receive* section's clocks (aclkr/fsr), not the
++	 * transmit section's; nothing here ever drives the bus.
++	 */
+ 	mcasp1_pins: mcasp1-pins {
+ 		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_aclkx */
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_fsx */
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE5) /* mcasp1_axr0 */
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_axr0 */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE4) /* mcasp1_fsr */
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE5) /* mcasp1_aclkr */
+ 		>;
+ 	};
+ 
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+index c5d2f36ad637..0dd46f1eebd1 100644
+--- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
++++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+@@ -461,6 +461,12 @@ &mcasp0 {
+ 	 *   AXR1: TX (playback to AK4384 / codec DAC)
+ 	 *   AXR2: RX (secondary capture — AUX passthrough)
+ 	 *   rest: inactive
++	 *
++	 * Note AXR2 is also listed in ti,pfunc below, which hands the pin to
++	 * the McASP-internal GPIO block: the serializer is configured for
++	 * receive but its pin is not a McASP pin, so nothing arrives on it.
++	 * It is kept that way because it is the state playback was proven
++	 * against.
+ 	 */
+ 	serial-dir = <
+ 		2  /* AXR0: RX */
+@@ -469,6 +475,11 @@ &mcasp0 {
+ 		0 0 0 0 0 0
+ 	>;
+ 	ti,keep-tx-active-for-capture;
++	/*
++	 * Pins this board does not wire to the McASP, handed to the
++	 * McASP-internal GPIO block: AXR2, AXR3, AMUTE and AHCLKR.
++	 */
++	ti,pfunc = <0x4200000c>;
+ 	dismod = <0>;
+ 	tx-num-evt = <32>;
+ 	rx-num-evt = <32>;
+diff --git a/sound/soc/ti/Kconfig b/sound/soc/ti/Kconfig
+index ac304fe64ad0..abc5aeb993ae 100644
+--- a/sound/soc/ti/Kconfig
++++ b/sound/soc/ti/Kconfig
+@@ -192,14 +192,16 @@ config SND_SOC_J721E_EVM
+ 	  Say Y if you want to add support for SoC audio on j721e Common
+ 	  Processor Board and Infotainment expansion board.
+ 
+-config SND_SOC_LIBRETOUCH_SM2
+-	tristate "SoC Audio support for Bose SoundTouch 20 (SM2)"
++config SND_SOC_LIBRETOUCH
++	tristate "SoC Audio support for Bose SoundTouch boards"
+ 	depends on ARCH_OMAP2PLUS || COMPILE_TEST
+ 	select SND_SOC_DAVINCI_MCASP
+ 	select SND_SOC_LIBRETOUCH_AIC3256
+ 	help
+-	  Say Y or M if you want to add support for SoC audio on the
+-	  Bose SoundTouch 20 (SM2) board.
+-	  This uses McASP0 + TLV320AIC3256 codec with a non-standard
+-	  46.875 kHz sample rate.
++	  Say Y or M if you want to add support for SoC audio on the Bose
++	  SoundTouch boards, on either the SM2 or the SCM processor module.
++	  Both use McASP0 + a TLV320AIC3256 codec with a non-standard
++	  46.875 kHz sample rate; they differ in which McASP serializer
++	  carries capture, in which SPI bus the codec sits on, and in
++	  whether the external converters share one reset line.
+ endmenu
+diff --git a/sound/soc/ti/Makefile b/sound/soc/ti/Makefile
+index 7f0a05510982..9529d0d3988a 100644
+--- a/sound/soc/ti/Makefile
++++ b/sound/soc/ti/Makefile
+@@ -33,7 +33,7 @@ snd-soc-ams-delta-y := ams-delta.o
+ snd-soc-omap-hdmi-y := omap-hdmi.o
+ snd-soc-osk5912-y := osk5912.o
+ snd-soc-j721e-evm-y := j721e-evm.o
+-snd-soc-libretouch-sm2-y := libretouch-sm2.o
++snd-soc-libretouch-y := libretouch.o
+ 
+ obj-$(CONFIG_SND_SOC_DAVINCI_EVM) += snd-soc-davinci-evm.o
+ obj-$(CONFIG_SND_SOC_NOKIA_N810) += snd-soc-n810.o
+@@ -45,4 +45,4 @@ obj-$(CONFIG_SND_SOC_OMAP_AMS_DELTA) += snd-soc-ams-delta.o
+ obj-$(CONFIG_SND_SOC_OMAP_HDMI) += snd-soc-omap-hdmi.o
+ obj-$(CONFIG_SND_SOC_OMAP_OSK5912) += snd-soc-osk5912.o
+ obj-$(CONFIG_SND_SOC_J721E_EVM) += snd-soc-j721e-evm.o
+-obj-$(CONFIG_SND_SOC_LIBRETOUCH_SM2) += snd-soc-libretouch-sm2.o
++obj-$(CONFIG_SND_SOC_LIBRETOUCH) += snd-soc-libretouch.o
+diff --git a/sound/soc/ti/davinci-mcasp.c b/sound/soc/ti/davinci-mcasp.c
+index ac36f055b244..b6e6dbbf8c70 100644
+--- a/sound/soc/ti/davinci-mcasp.c
++++ b/sound/soc/ti/davinci-mcasp.c
+@@ -123,6 +123,8 @@ struct davinci_mcasp {
+ 	int	max_format_width;
+ 	u8	active_serializers[2];
+ 	bool	keep_tx_active_for_capture;
++	bool	have_pfunc;
++	u32	pfunc;
+ 	bool	capture_tx_companion_active;
+ 	bool	tx_always_on;
+ 	bool	playback_buffer_dumped;
+@@ -393,20 +395,29 @@ static void mcasp_apply_libretouch_framing(struct davinci_mcasp *mcasp)
+ 	mcasp_set_reg(mcasp, DAVINCI_MCASP_TXTDM_REG, 0x00000003);
+ }
+ 
++/*
++ * Not all McASP pins may stay in peripheral mode on these boards: the ones the
++ * board does not wire to the McASP are handed to the McASP-internal GPIO block
++ * and parked, even though PDOUT/PDCLR are never toggled at runtime. Which pins
++ * those are is a property of the board, not of the SoC, so the value comes from
++ * the McASP node's ti,pfunc rather than being built in:
++ *
++ *   SM2 needs PFUNC = 0x4200000c (with PDIR = 0x1c000002)
++ *   SCM needs PFUNC = 0xe2000038 (with PDIR = 0x1c000003)
++ *
++ * PDIR is not set here; it is accumulated in mcasp->pdir from serial-dir and
++ * the clock-provider role, and written by mcasp_set_clk_pdir()/
++ * mcasp_set_axr_pdir().
++ *
++ * A board that omits the property leaves PFUNC at its reset value, which is
++ * the SoC default of "every pin is a McASP pin".
++ */
+ static void mcasp_apply_libretouch_pinmux_state(struct davinci_mcasp *mcasp)
+ {
+-	/*
+-	 * Not all McASP pins may stay in peripheral mode on this board.
+-	 * During active playback/capture it needs:
+-	 *   PFUNC = 0x4200000c
+-	 *   PDIR  = 0x1c000002
+-	 *
+-	 * The PFUNC bits hand four pins to the McASP-internal GPIO block and
+-	 * park them as outputs. Those pins are intentionally removed from the
+-	 * active McASP signal set even though PDOUT/PDCLR are not toggled at
+-	 * runtime.
+-	 */
+-	mcasp_set_reg(mcasp, DAVINCI_MCASP_PFUNC_REG, 0x4200000c);
++	if (!mcasp->have_pfunc)
++		return;
++
++	mcasp_set_reg(mcasp, DAVINCI_MCASP_PFUNC_REG, mcasp->pfunc);
+ }
+ 
+ static void mcasp_start_rx(struct davinci_mcasp *mcasp)
+@@ -2567,6 +2578,14 @@ static int davinci_mcasp_get_config(struct davinci_mcasp *mcasp,
+ 	mcasp->keep_tx_active_for_capture =
+ 		of_property_read_bool(np, "ti,keep-tx-active-for-capture");
+ 
++	/*
++	 * Board-specific PFUNC, see mcasp_apply_libretouch_pinmux_state().
++	 * Only consulted on boards that ask for the fixed framing state; a
++	 * plain McASP leaves the register alone.
++	 */
++	mcasp->have_pfunc = !of_property_read_u32(np, "ti,pfunc",
++						  &mcasp->pfunc);
++
+ 	of_serial_dir32 = of_get_property(np, "serial-dir", &val);
+ 	val /= sizeof(u32);
+ 	if (of_serial_dir32) {
+diff --git a/sound/soc/ti/libretouch-sm2.c b/sound/soc/ti/libretouch.c
+similarity index 54%
+rename from sound/soc/ti/libretouch-sm2.c
+rename to sound/soc/ti/libretouch.c
+index 04a1638e409b..8728f19c4e27 100644
+--- a/sound/soc/ti/libretouch-sm2.c
++++ b/sound/soc/ti/libretouch.c
+@@ -1,14 +1,22 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+- * ASoC Machine Driver for Bose SM2
++ * ASoC Machine Driver for Bose SoundTouch boards
+  *
+- * This driver configures the following:
++ * Serves both processor modules the products ship on, SM2 and SCM. What they
++ * have in common is everything this driver configures:
+  *   - McASP0 is I2S/TDM master, generating MCLK (12 MHz), BCLK (3 MHz),
+  *     and LRCLK (46.875 kHz) from the internal 24 MHz AUXCLK.
+  *   - The AIC3256 codec is I2S slave, PLL locked to BCLK.
+  *   - Sample rate: 46875 Hz (non-standard, dictated by the clock tree above).
+  *   - 2-channel S16_LE audio.
+  *
++ * What differs between the modules is expressed entirely in the device tree:
++ *   - which McASP serializer carries capture (AXR0 on SM2, AXR2 on SCM), via
++ *     the McASP node's serial-dir;
++ *   - which SPI bus and chip select the codec sits on, via the sound node's
++ *     codec subnode;
++ *   - whether the external ADC and DAC share one reset line (SM2) or have one
++ *     each (SCM), via the number of entries in dac-adc-reset-gpios.
+  */
+ 
+ #include <linux/module.h>
+@@ -24,7 +32,7 @@
+ #include "davinci-mcasp.h"
+ 
+ /* ------------------------------------------------------------------ */
+-/* Hardware clock/framing parameters for this board                    */
++/* Hardware clock/framing parameters for these boards                  */
+ /* ------------------------------------------------------------------ */
+ 
+ /*
+@@ -37,14 +45,18 @@
+  *   PLL_CLK = BCLK × J / (P × R) = 3 MHz × 32 / (1 × 1) = 96 MHz
+  *   DAC_fs  = PLL_CLK / (NDAC × MDAC × DOSR) = 96M / (2 × 8 × 128) = 46875 Hz
+  *   ADC_fs  = PLL_CLK / (NADC × MADC × AOSR) = 96M / (2 × 8 × 128) = 46875 Hz
++ *
++ * These values are identical on SM2 and SCM: both modules program the same
++ * AFSXCTL/AFSRCTL/ACLKXCTL/AHCLKXCTL/RTDM/XTDM, so the whole clock tree and
++ * the 46.875 kHz frame rate carry over unchanged between them.
+  */
+ 
+-#define LIBRETOUCH_SM2_SAMPLE_RATE	46875
+-#define LIBRETOUCH_SM2_MCLK_RATE	12000000
+-#define LIBRETOUCH_SM2_BCLK_RATE	3000000
+-#define LIBRETOUCH_SM2_MCLK_DIV		2	/* AUXCLK / 2 = 12 MHz */
+-#define LIBRETOUCH_SM2_BCLK_DIV		4	/* MCLK / 4 = 3 MHz */
+-#define LIBRETOUCH_SM2_TDM_SLOTS	2
++#define LIBRETOUCH_SAMPLE_RATE		46875
++#define LIBRETOUCH_MCLK_RATE		12000000
++#define LIBRETOUCH_BCLK_RATE		3000000
++#define LIBRETOUCH_MCLK_DIV		2	/* AUXCLK / 2 = 12 MHz */
++#define LIBRETOUCH_BCLK_DIV		4	/* MCLK / 4 = 3 MHz */
++#define LIBRETOUCH_TDM_SLOTS		2
+ /*
+  * 32-bit slots carrying a 16-bit (S16) payload each, MSB-aligned.
+  *
+@@ -58,7 +70,7 @@
+  * 16-bit payload is misaligned inside the slot -> silent playback and
+  * high-byte-only capture.
+  */
+-#define LIBRETOUCH_SM2_SLOT_WIDTH	32
++#define LIBRETOUCH_SLOT_WIDTH		32
+ 
+ /*
+  * Delay from asserting mute at playback bring-up to releasing it again.
+@@ -68,12 +80,28 @@
+  * McASP is re-armed, and cutting it to 20 ms put full-scale noise into the
+  * speakers on every underrun recovery.
+  */
+-#define LIBRETOUCH_SM2_UNMUTE_DELAY_MS	150
++#define LIBRETOUCH_UNMUTE_DELAY_MS	150
++
++/*
++ * How many converter reset lines a board may declare.
++ *
++ * SM2 wires the external ADC and DAC to one shared line, and its DTS says so
++ * by giving dac-adc-reset-gpios a single entry. SCM gives each converter its
++ * own line (DAC on gpio3_19, ADC on gpio3_16) and lists both. The driver
++ * drives them together on either module; listing them separately is what
++ * makes it *possible* to sequence them apart later.
++ */
++#define LIBRETOUCH_MAX_CONVERTER_RESETS	2
+ 
+-struct libretouch_sm2_priv {
++struct libretouch_priv {
+ 	struct device *dev;
++	struct snd_soc_card card;
++	struct snd_soc_dai_link dai_link;
++	struct snd_soc_dai_link_component cpu_dlc;
++	struct snd_soc_dai_link_component codec_dlc;
++	struct snd_soc_dai_link_component platform_dlc;
+ 	struct gpio_desc *mute_gpio;
+-	struct gpio_desc *dac_adc_reset_gpio;
++	struct gpio_descs *converter_resets;
+ 	struct gpio_desc *psm_disable_gpio;
+ 	struct delayed_work unmute_work;
+ 	struct delayed_work dac_reset_work;
+@@ -81,6 +109,25 @@ struct libretouch_sm2_priv {
+ 	struct dentry *debugfs_dir;
+ };
+ 
++/* Drive every declared converter reset line to the same logical value. */
++static void libretouch_set_converter_resets(struct libretouch_priv *priv,
++					    int value)
++{
++	struct gpio_descs *resets = priv->converter_resets;
++	DECLARE_BITMAP(values, LIBRETOUCH_MAX_CONVERTER_RESETS);
++
++	if (!resets)
++		return;
++
++	if (value)
++		bitmap_fill(values, resets->ndescs);
++	else
++		bitmap_zero(values, resets->ndescs);
++
++	gpiod_set_array_value(resets->ndescs, resets->desc, resets->info,
++			      values);
++}
++
+ /* ------------------------------------------------------------------ */
+ /* debugfs: manual control of the board audio GPIOs                    */
+ /* ------------------------------------------------------------------ */
+@@ -89,23 +136,23 @@ struct libretouch_sm2_priv {
+ 
+ /*
+  * These let a GPIO be driven while a stream is already running, which is how
+- * the external chips can be told apart from the codec: asserting
+- * dac_adc_reset mid-capture resets the PCM1804 and AK4384 without touching
+- * the AIC3256, so any change in the captured data implicates the external
+- * ADC rather than the codec.
++ * the external chips can be told apart from the codec: asserting the converter
++ * resets mid-capture resets the external ADC and DAC without touching the
++ * AIC3256, so any change in the captured data implicates the external ADC
++ * rather than the codec.
+  *
+  * Note the trigger callbacks also drive these lines, so a value written here
+  * only holds until the next stream start or stop.
+  */
+-struct libretouch_sm2_gpio_dbg {
+-	struct libretouch_sm2_priv *priv;
++struct libretouch_gpio_dbg {
++	struct libretouch_priv *priv;
+ 	struct gpio_desc **desc;
+ 	const char *name;
+ };
+ 
+-static int libretouch_sm2_gpio_dbg_get(void *data, u64 *val)
++static int libretouch_gpio_dbg_get(void *data, u64 *val)
+ {
+-	struct libretouch_sm2_gpio_dbg *dbg = data;
++	struct libretouch_gpio_dbg *dbg = data;
+ 
+ 	if (!*dbg->desc)
+ 		return -ENODEV;
+@@ -114,9 +161,9 @@ static int libretouch_sm2_gpio_dbg_get(void *data, u64 *val)
+ 	return 0;
+ }
+ 
+-static int libretouch_sm2_gpio_dbg_set(void *data, u64 val)
++static int libretouch_gpio_dbg_set(void *data, u64 val)
+ {
+-	struct libretouch_sm2_gpio_dbg *dbg = data;
++	struct libretouch_gpio_dbg *dbg = data;
+ 
+ 	if (!*dbg->desc)
+ 		return -ENODEV;
+@@ -126,15 +173,15 @@ static int libretouch_sm2_gpio_dbg_set(void *data, u64 val)
+ 		dbg->name, (unsigned int)!!val);
+ 	return 0;
+ }
+-DEFINE_DEBUGFS_ATTRIBUTE(libretouch_sm2_gpio_dbg_fops,
+-			 libretouch_sm2_gpio_dbg_get,
+-			 libretouch_sm2_gpio_dbg_set, "%llu\n");
++DEFINE_DEBUGFS_ATTRIBUTE(libretouch_gpio_dbg_fops,
++			 libretouch_gpio_dbg_get,
++			 libretouch_gpio_dbg_set, "%llu\n");
+ 
+-static void libretouch_sm2_debugfs_add(struct libretouch_sm2_priv *priv,
+-				      const char *name,
+-				      struct gpio_desc **desc)
++static void libretouch_debugfs_add(struct libretouch_priv *priv,
++				   const char *name,
++				   struct gpio_desc **desc)
+ {
+-	struct libretouch_sm2_gpio_dbg *dbg;
++	struct libretouch_gpio_dbg *dbg;
+ 
+ 	dbg = devm_kzalloc(priv->dev, sizeof(*dbg), GFP_KERNEL);
+ 	if (!dbg)
+@@ -145,32 +192,56 @@ static void libretouch_sm2_debugfs_add(struct libretouch_sm2_priv *priv,
+ 	dbg->name = name;
+ 
+ 	debugfs_create_file(name, 0644, priv->debugfs_dir, dbg,
+-			    &libretouch_sm2_gpio_dbg_fops);
++			    &libretouch_gpio_dbg_fops);
+ }
+ 
+-static void libretouch_sm2_debugfs_init(struct libretouch_sm2_priv *priv)
++static void libretouch_debugfs_init(struct libretouch_priv *priv)
+ {
+-	priv->debugfs_dir = debugfs_create_dir("libretouch-sm2", NULL);
++	unsigned int i;
++
++	priv->debugfs_dir = debugfs_create_dir("libretouch", NULL);
++
++	libretouch_debugfs_add(priv, "mute_out", &priv->mute_gpio);
++	libretouch_debugfs_add(priv, "psm_disable", &priv->psm_disable_gpio);
++
++	if (!priv->converter_resets)
++		return;
++
++	/*
++	 * One file per declared reset line. A board with a single shared line
++	 * keeps the name the SM2-only driver used; a board that lists several
++	 * gets them numbered in DTS order, since only the DTS knows which is
++	 * the DAC's and which the ADC's.
++	 */
++	if (priv->converter_resets->ndescs == 1) {
++		libretouch_debugfs_add(priv, "dac_adc_reset",
++				       &priv->converter_resets->desc[0]);
++		return;
++	}
++
++	for (i = 0; i < priv->converter_resets->ndescs; i++) {
++		char *name = devm_kasprintf(priv->dev, GFP_KERNEL,
++					    "converter_reset%u", i);
+ 
+-	libretouch_sm2_debugfs_add(priv, "mute_out", &priv->mute_gpio);
+-	libretouch_sm2_debugfs_add(priv, "dac_adc_reset",
+-				  &priv->dac_adc_reset_gpio);
+-	libretouch_sm2_debugfs_add(priv, "psm_disable", &priv->psm_disable_gpio);
++		if (name)
++			libretouch_debugfs_add(priv, name,
++					       &priv->converter_resets->desc[i]);
++	}
+ }
+ 
+-static void libretouch_sm2_debugfs_exit(struct libretouch_sm2_priv *priv)
++static void libretouch_debugfs_exit(struct libretouch_priv *priv)
+ {
+ 	debugfs_remove_recursive(priv->debugfs_dir);
+ 	priv->debugfs_dir = NULL;
+ }
+ 
+ #else
+-static inline void libretouch_sm2_debugfs_init(struct libretouch_sm2_priv *priv) { }
+-static inline void libretouch_sm2_debugfs_exit(struct libretouch_sm2_priv *priv) { }
++static inline void libretouch_debugfs_init(struct libretouch_priv *priv) { }
++static inline void libretouch_debugfs_exit(struct libretouch_priv *priv) { }
+ #endif /* CONFIG_DEBUG_FS */
+ 
+ /*
+- * Release the shared DAC/ADC reset once the McASP is actually clocking.
++ * Release the converter resets once the McASP is actually clocking.
+  *
+  * The AK4384 datasheet is explicit that MCLK, BICK and LRCK must all be
+  * present whenever PDN is high, that the part otherwise "may fall into
+@@ -184,32 +255,32 @@ static inline void libretouch_sm2_debugfs_exit(struct libretouch_sm2_priv *priv)
+  * existed. Deferring the release to a work item puts the PDN rising edge
+  * after the clocks are live, which is the sequence the datasheet requires.
+  */
+-static void libretouch_sm2_dac_reset_work(struct work_struct *work)
++static void libretouch_dac_reset_work(struct work_struct *work)
+ {
+-	struct libretouch_sm2_priv *priv =
++	struct libretouch_priv *priv =
+ 		container_of(to_delayed_work(work),
+-			     struct libretouch_sm2_priv, dac_reset_work);
++			     struct libretouch_priv, dac_reset_work);
+ 
+-	if (!priv->dac_adc_reset_gpio)
++	if (!priv->converter_resets)
+ 		return;
+ 
+-	gpiod_set_value(priv->dac_adc_reset_gpio, 1);
++	libretouch_set_converter_resets(priv, 1);
+ 	dev_dbg(priv->dev,
+-		"dac_adc_reset released HIGH with McASP clocks running\n");
++		"converter resets released HIGH with McASP clocks running\n");
+ }
+ 
+-static void libretouch_sm2_unmute_work(struct work_struct *work)
++static void libretouch_unmute_work(struct work_struct *work)
+ {
+-	struct libretouch_sm2_priv *priv =
++	struct libretouch_priv *priv =
+ 		container_of(to_delayed_work(work),
+-			     struct libretouch_sm2_priv, unmute_work);
++			     struct libretouch_priv, unmute_work);
+ 
+ 	if (!priv->mute_gpio)
+ 		return;
+ 
+ 	/*
+-	 * De-assert mute after the shared DAC/ADC reset line has had time
+-	 * to settle. With GPIO_ACTIVE_LOW, logical 0 drives the pin high.
++	 * De-assert mute after the converter reset lines have had time to
++	 * settle. With GPIO_ACTIVE_LOW, logical 0 drives the pin high.
+ 	 */
+ 	gpiod_set_value(priv->mute_gpio, 0);
+ 	dev_dbg(priv->dev, "mute_out deasserted after delayed playback bring-up\n");
+@@ -237,25 +308,25 @@ static void libretouch_sm2_unmute_work(struct work_struct *work)
+  * 500 ms is comfortably below what aplay already requests (625 ms) and large
+  * enough that mpg123 no longer needs an explicit -b.
+  */
+-#define LIBRETOUCH_SM2_MIN_BUFFER_TIME_US	500000
++#define LIBRETOUCH_MIN_BUFFER_TIME_US	500000
+ 
+-static unsigned int spotty_rates[] = { LIBRETOUCH_SM2_SAMPLE_RATE };
+-static struct snd_pcm_hw_constraint_list spotty_rate_constraint = {
+-	.count = ARRAY_SIZE(spotty_rates),
+-	.list  = spotty_rates,
++static unsigned int libretouch_rates[] = { LIBRETOUCH_SAMPLE_RATE };
++static struct snd_pcm_hw_constraint_list libretouch_rate_constraint = {
++	.count = ARRAY_SIZE(libretouch_rates),
++	.list  = libretouch_rates,
+ };
+ 
+ /* ------------------------------------------------------------------ */
+ /* DAI link ops                                                        */
+ /* ------------------------------------------------------------------ */
+ 
+-static int libretouch_sm2_startup(struct snd_pcm_substream *substream)
++static int libretouch_startup(struct snd_pcm_substream *substream)
+ {
+ 	int ret;
+ 
+ 	ret = snd_pcm_hw_constraint_list(substream->runtime, 0,
+ 					 SNDRV_PCM_HW_PARAM_RATE,
+-					 &spotty_rate_constraint);
++					 &libretouch_rate_constraint);
+ 	if (ret < 0)
+ 		return ret;
+ 
+@@ -264,11 +335,11 @@ static int libretouch_sm2_startup(struct snd_pcm_substream *substream)
+ 
+ 	return snd_pcm_hw_constraint_minmax(substream->runtime,
+ 					    SNDRV_PCM_HW_PARAM_BUFFER_TIME,
+-					    LIBRETOUCH_SM2_MIN_BUFFER_TIME_US, UINT_MAX);
++					    LIBRETOUCH_MIN_BUFFER_TIME_US, UINT_MAX);
+ }
+ 
+-static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+-				   struct snd_pcm_hw_params *params)
++static int libretouch_hw_params(struct snd_pcm_substream *substream,
++				struct snd_pcm_hw_params *params)
+ {
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+@@ -281,7 +352,7 @@ static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+ 	 * clock toward the codec.
+ 	 */
+ 	ret = snd_soc_dai_set_sysclk(cpu_dai, MCASP_CLK_HCLK_AUXCLK_TXONLY,
+-				     LIBRETOUCH_SM2_MCLK_RATE, SND_SOC_CLOCK_IN);
++				     LIBRETOUCH_MCLK_RATE, SND_SOC_CLOCK_IN);
+ 	if (ret < 0 && ret != -ENOTSUPP) {
+ 		dev_err(rtd->dev, "Failed to set CPU sysclk: %d\n", ret);
+ 		return ret;
+@@ -292,7 +363,7 @@ static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+ 	 * ÷2), while RX keeps its own clock pins passive.
+ 	 */
+ 	ret = snd_soc_dai_set_clkdiv(cpu_dai, MCASP_CLKDIV_AUXCLK_TXONLY,
+-				     LIBRETOUCH_SM2_MCLK_DIV);
++				     LIBRETOUCH_MCLK_DIV);
+ 	if (ret < 0) {
+ 		dev_err(rtd->dev, "Failed to set MCLK divider: %d\n", ret);
+ 		return ret;
+@@ -304,14 +375,14 @@ static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+ 	 * machine driver.
+ 	 */
+ 	ret = snd_soc_dai_set_clkdiv(cpu_dai, MCASP_CLKDIV_BCLK_TXONLY,
+-				     LIBRETOUCH_SM2_BCLK_DIV);
++				     LIBRETOUCH_BCLK_DIV);
+ 	if (ret < 0) {
+ 		dev_err(rtd->dev, "Failed to set BCLK divider: %d\n", ret);
+ 		return ret;
+ 	}
+ 
+ 	/* Set codec sysclk (12 MHz MCLK) */
+-	ret = snd_soc_dai_set_sysclk(codec_dai, 0, LIBRETOUCH_SM2_MCLK_RATE, 0);
++	ret = snd_soc_dai_set_sysclk(codec_dai, 0, LIBRETOUCH_MCLK_RATE, 0);
+ 	if (ret < 0 && ret != -ENOTSUPP) {
+ 		dev_err(rtd->dev, "Failed to set codec sysclk: %d\n", ret);
+ 		return ret;
+@@ -339,14 +410,14 @@ static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+ 	}
+ 
+ 	/*
+-	 * This board uses 2 active TDM slots on the McASP side.
++	 * These boards use 2 active TDM slots on the McASP side.
+ 	 * The davinci-mcasp libretouch quirk then forces the required wire format
+ 	 * (XFMT/RFMT=0x80f0, XMASK/RMASK=0xffffffff), which yields 32-bit slots
+ 	 * with 16-bit payload samples and a 64-BCLK frame at 3.0 MHz =>
+ 	 * 46.875 kHz LRCLK.
+ 	 */
+ 	ret = snd_soc_dai_set_tdm_slot(cpu_dai, 0x03, 0x03,
+-				       LIBRETOUCH_SM2_TDM_SLOTS, LIBRETOUCH_SM2_SLOT_WIDTH);
++				       LIBRETOUCH_TDM_SLOTS, LIBRETOUCH_SLOT_WIDTH);
+ 	if (ret < 0) {
+ 		dev_err(rtd->dev, "Failed to set TDM slot: %d\n", ret);
+ 		return ret;
+@@ -355,11 +426,10 @@ static int libretouch_sm2_hw_params(struct snd_pcm_substream *substream,
+ 	return 0;
+ }
+ 
+-static int libretouch_sm2_trigger(struct snd_pcm_substream *substream, int cmd)
++static int libretouch_trigger(struct snd_pcm_substream *substream, int cmd)
+ {
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+-	struct libretouch_sm2_priv *priv =
+-		snd_soc_card_get_drvdata(rtd->card);
++	struct libretouch_priv *priv = snd_soc_card_get_drvdata(rtd->card);
+ 	bool first;
+ 
+ 	switch (cmd) {
+@@ -368,35 +438,35 @@ static int libretouch_sm2_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		first = !priv->active_streams;
+ 		set_bit(substream->stream, &priv->active_streams);
+-		if (priv->dac_adc_reset_gpio && first) {
++		if (priv->converter_resets && first) {
+ 			/*
+ 			 * Hold the converters in reset for now. The McASP has
+ 			 * not been triggered yet, so there are no clocks; the
+ 			 * AK4384 requires its PDN rising edge to happen only
+ 			 * once MCLK/BICK/LRCK are running.
+ 			 */
+-			gpiod_set_value(priv->dac_adc_reset_gpio, 0);
++			libretouch_set_converter_resets(priv, 0);
+ 			mod_delayed_work(system_wq, &priv->dac_reset_work,
+ 					 msecs_to_jiffies(20));
+ 			dev_dbg(rtd->dev,
+-				"dac_adc_reset held LOW, release deferred until clocks run (active_streams=0x%lx)\n",
++				"converter resets held LOW, release deferred until clocks run (active_streams=0x%lx)\n",
+ 				priv->active_streams);
+ 		}
+ 		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
+ 		    priv->mute_gpio) {
+ 			cancel_delayed_work(&priv->unmute_work);
+ 			/*
+-			 * Keep the output muted while releasing the shared
+-			 * DAC/ADC reset: assert mute, wait for codec
+-			 * configuration to complete, then delay again before
+-			 * unmuting, to avoid an audible pop.
++			 * Keep the output muted while releasing the converter
++			 * resets: assert mute, wait for codec configuration to
++			 * complete, then delay again before unmuting, to avoid
++			 * an audible pop.
+ 			 */
+ 			gpiod_set_value(priv->mute_gpio, 1);
+ 			schedule_delayed_work(&priv->unmute_work,
+-					      msecs_to_jiffies(LIBRETOUCH_SM2_UNMUTE_DELAY_MS));
++					      msecs_to_jiffies(LIBRETOUCH_UNMUTE_DELAY_MS));
+ 			dev_dbg(rtd->dev,
+ 				"mute_out asserted, release scheduled in %u ms\n",
+-				LIBRETOUCH_SM2_UNMUTE_DELAY_MS);
++				LIBRETOUCH_UNMUTE_DELAY_MS);
+ 		}
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_STOP:
+@@ -416,14 +486,14 @@ static int libretouch_sm2_trigger(struct snd_pcm_substream *substream, int cmd)
+ 			gpiod_set_value(priv->mute_gpio, 1);
+ 			dev_dbg(rtd->dev, "mute_out asserted for playback stop\n");
+ 		}
+-		if (priv->dac_adc_reset_gpio && !priv->active_streams) {
+-			gpiod_set_value(priv->dac_adc_reset_gpio, 0);
++		if (priv->converter_resets && !priv->active_streams) {
++			libretouch_set_converter_resets(priv, 0);
+ 			dev_dbg(rtd->dev,
+-				"dac_adc_reset asserted LOW, active_streams=0x%lx\n",
++				"converter resets asserted LOW, active_streams=0x%lx\n",
+ 				priv->active_streams);
+-		} else if (priv->dac_adc_reset_gpio) {
++		} else if (priv->converter_resets) {
+ 			dev_dbg(rtd->dev,
+-				"keeping dac_adc_reset HIGH, active_streams=0x%lx\n",
++				"keeping converter resets HIGH, active_streams=0x%lx\n",
+ 				priv->active_streams);
+ 		}
+ 		break;
+@@ -432,63 +502,118 @@ static int libretouch_sm2_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	return 0;
+ }
+ 
+-static const struct snd_soc_ops libretouch_sm2_ops = {
+-	.startup   = libretouch_sm2_startup,
+-	.hw_params = libretouch_sm2_hw_params,
+-	.trigger   = libretouch_sm2_trigger,
++static const struct snd_soc_ops libretouch_ops = {
++	.startup   = libretouch_startup,
++	.hw_params = libretouch_hw_params,
++	.trigger   = libretouch_trigger,
+ };
+ 
+ /* ------------------------------------------------------------------ */
+ /* DAI link & card                                                     */
+ /* ------------------------------------------------------------------ */
+ 
+-SND_SOC_DAILINK_DEFS(libretouch_sm2,
+-	DAILINK_COMP_ARRAY(COMP_CPU("48038000.mcasp")),
+-	DAILINK_COMP_ARRAY(COMP_CODEC("spi1.1", "libretouch-aic3256-hifi")),
+-	DAILINK_COMP_ARRAY(COMP_PLATFORM("48038000.mcasp")));
++/*
++ * Build the single DAI link from the sound node's cpu/codec subnodes:
++ *
++ *	sound {
++ *		compatible = "libretouch,scm-audio";
++ *		cpu   { sound-dai = <&mcasp0>; };
++ *		codec { sound-dai = <&aic3256>; };
++ *	};
++ *
++ * The McASP doubles as the PCM platform, so the platform component is the CPU
++ * node again. Taking all three from DT rather than naming them in the driver
++ * is what lets one module serve both processor modules: SM2 puts the codec on
++ * spi1.1 and SCM on spi0.1, and neither name appears here.
++ */
++static int libretouch_parse_dai_link(struct libretouch_priv *priv)
++{
++	struct device_node *np = priv->dev->of_node;
++	struct snd_soc_dai_link *link = &priv->dai_link;
++	struct device_node *node;
++	int ret;
+ 
+-static struct snd_soc_dai_link libretouch_sm2_dai_link = {
+-	.name		= "libretouch-sm2",
+-	.stream_name	= "SoundTouch Audio",
+-	.ops		= &libretouch_sm2_ops,
++	link->name = "libretouch";
++	link->stream_name = "SoundTouch Audio";
++	link->ops = &libretouch_ops;
+ 	/*
+ 	 * Do NOT set .nonatomic here: it turns the PCM stream lock into a
+ 	 * mutex, but the dmaengine PCM completion runs from a tasklet
+ 	 * (vchan_complete -> snd_pcm_period_elapsed), which would then take a
+ 	 * mutex in softirq context and panic the kernel.
+ 	 */
+-	.dai_fmt	= SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_CBS_CFS,
+-	SND_SOC_DAILINK_REG(libretouch_sm2),
+-};
++	link->dai_fmt = SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_CBS_CFS;
++
++	link->cpus = &priv->cpu_dlc;
++	link->num_cpus = 1;
++	link->codecs = &priv->codec_dlc;
++	link->num_codecs = 1;
++	link->platforms = &priv->platform_dlc;
++	link->num_platforms = 1;
++
++	node = of_get_child_by_name(np, "cpu");
++	if (!node)
++		return dev_err_probe(priv->dev, -EINVAL,
++				     "missing 'cpu' subnode\n");
++	ret = snd_soc_of_get_dlc(node, NULL, link->cpus, 0);
++	of_node_put(node);
++	if (ret)
++		return dev_err_probe(priv->dev, ret,
++				     "failed to parse cpu sound-dai\n");
++
++	node = of_get_child_by_name(np, "codec");
++	if (!node)
++		return dev_err_probe(priv->dev, -EINVAL,
++				     "missing 'codec' subnode\n");
++	ret = snd_soc_of_get_dlc(node, NULL, link->codecs, 0);
++	of_node_put(node);
++	if (ret)
++		return dev_err_probe(priv->dev, ret,
++				     "failed to parse codec sound-dai\n");
++
++	/* The McASP is also the DMA/PCM platform for this link. */
++	link->platforms->of_node = link->cpus->of_node;
+ 
+-static struct snd_soc_card libretouch_sm2_card = {
+-	.name		= "LibretouchSM2",
+-	.owner		= THIS_MODULE,
+-	.dai_link	= &libretouch_sm2_dai_link,
+-	.num_links	= 1,
+-};
++	return 0;
++}
+ 
+ /* ------------------------------------------------------------------ */
+ /* Platform driver probe                                               */
+ /* ------------------------------------------------------------------ */
+ 
+-static int libretouch_sm2_probe(struct platform_device *pdev)
++static int libretouch_probe(struct platform_device *pdev)
+ {
+-	struct snd_soc_card *card = &libretouch_sm2_card;
+ 	struct device *dev = &pdev->dev;
+-	struct libretouch_sm2_priv *priv;
++	struct libretouch_priv *priv;
++	struct snd_soc_card *card;
+ 	struct gpio_desc *mute_gpio;
+ 	int ret;
+ 
+-	card->dev = dev;
+-
+ 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+ 	if (!priv)
+ 		return -ENOMEM;
+ 	priv->dev = dev;
+-	INIT_DELAYED_WORK(&priv->unmute_work, libretouch_sm2_unmute_work);
+-	INIT_DELAYED_WORK(&priv->dac_reset_work,
+-			  libretouch_sm2_dac_reset_work);
++	INIT_DELAYED_WORK(&priv->unmute_work, libretouch_unmute_work);
++	INIT_DELAYED_WORK(&priv->dac_reset_work, libretouch_dac_reset_work);
++
++	ret = libretouch_parse_dai_link(priv);
++	if (ret)
++		return ret;
++
++	card = &priv->card;
++	card->dev = dev;
++	card->owner = THIS_MODULE;
++	card->dai_link = &priv->dai_link;
++	card->num_links = 1;
++	/*
++	 * Default name, overridable from DT. Kept as the SM2-only driver had
++	 * it so existing asound configuration keeps matching; a board that
++	 * wants another name sets a "model" property in its sound node.
++	 */
++	card->name = "LibretouchSM2";
++	ret = snd_soc_of_parse_card_name(card, "model");
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to parse card name\n");
+ 
+ 	/*
+ 	 * Parse optional mute-gpios for external amplifier mute control.
+@@ -512,27 +637,27 @@ static int libretouch_sm2_probe(struct platform_device *pdev)
+ 	priv->mute_gpio = mute_gpio;
+ 
+ 	/*
+-	 * Claim dac-adc-reset (GPIO 74) and keep it LOW while idle.
+-	 * This line is only driven HIGH during active playback.
++	 * Claim the external converters' reset line(s) and keep them LOW while
++	 * idle; they are only driven HIGH during active playback. One entry on
++	 * SM2 (shared ADC+DAC reset), two on SCM (DAC then ADC).
+ 	 */
+-	priv->dac_adc_reset_gpio = devm_gpiod_get_index_optional(dev,
+-		"dac-adc-reset", 0, GPIOD_OUT_LOW);
+-	if (IS_ERR(priv->dac_adc_reset_gpio)) {
+-		if (PTR_ERR(priv->dac_adc_reset_gpio) != -ENOENT)
+-			return dev_err_probe(dev,
+-				PTR_ERR(priv->dac_adc_reset_gpio),
+-				"Failed to get dac-adc-reset-gpios\n");
+-		priv->dac_adc_reset_gpio = NULL;
+-	}
+-	if (priv->dac_adc_reset_gpio) {
+-		gpiod_set_consumer_name(priv->dac_adc_reset_gpio,
+-					"dac_adc_reset");
+-		dev_dbg(dev, "Holding dac_adc_reset LOW (asserted)\n");
++	priv->converter_resets = devm_gpiod_get_array_optional(dev,
++		"dac-adc-reset", GPIOD_OUT_LOW);
++	if (IS_ERR(priv->converter_resets))
++		return dev_err_probe(dev, PTR_ERR(priv->converter_resets),
++				     "Failed to get dac-adc-reset-gpios\n");
++	if (priv->converter_resets) {
++		if (priv->converter_resets->ndescs > LIBRETOUCH_MAX_CONVERTER_RESETS)
++			return dev_err_probe(dev, -EINVAL,
++					     "too many dac-adc-reset-gpios (%u, max %u)\n",
++					     priv->converter_resets->ndescs,
++					     LIBRETOUCH_MAX_CONVERTER_RESETS);
++		dev_dbg(dev, "Holding %u converter reset(s) LOW (asserted)\n",
++			priv->converter_resets->ndescs);
+ 	}
+ 
+ 	/*
+-	 * Claim psm-disable (GPIO 77) and drive it HIGH to disable
+-	 * power saving mode.
++	 * Claim psm-disable and drive it HIGH to disable power saving mode.
+ 	 */
+ 	priv->psm_disable_gpio = devm_gpiod_get_index_optional(dev,
+ 		"psm-disable", 0, GPIOD_OUT_HIGH);
+@@ -561,41 +686,42 @@ static int libretouch_sm2_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 
+-	libretouch_sm2_debugfs_init(priv);
++	libretouch_debugfs_init(priv);
+ 
+-	dev_dbg(dev, "libretouch-sm2 probed\n");
++	dev_dbg(dev, "libretouch audio card probed\n");
+ 	return 0;
+ }
+ 
+-static void libretouch_sm2_remove(struct platform_device *pdev)
++static void libretouch_remove(struct platform_device *pdev)
+ {
+ 	struct snd_soc_card *card = platform_get_drvdata(pdev);
+-	struct libretouch_sm2_priv *priv;
++	struct libretouch_priv *priv;
+ 
+ 	if (!card)
+ 		return;
+ 
+ 	priv = snd_soc_card_get_drvdata(card);
+ 	if (priv)
+-		libretouch_sm2_debugfs_exit(priv);
++		libretouch_debugfs_exit(priv);
+ }
+ 
+-static const struct of_device_id libretouch_sm2_of_match[] = {
++static const struct of_device_id libretouch_of_match[] = {
+ 	{ .compatible = "libretouch,sm2-audio" },
++	{ .compatible = "libretouch,scm-audio" },
+ 	{ /* sentinel */ }
+ };
+-MODULE_DEVICE_TABLE(of, libretouch_sm2_of_match);
++MODULE_DEVICE_TABLE(of, libretouch_of_match);
+ 
+-static struct platform_driver libretouch_sm2_driver = {
++static struct platform_driver libretouch_driver = {
+ 	.driver = {
+-		.name		= "libretouch-sm2",
+-		.of_match_table	= libretouch_sm2_of_match,
++		.name		= "libretouch-audio",
++		.of_match_table	= libretouch_of_match,
+ 	},
+-	.probe = libretouch_sm2_probe,
+-	.remove = libretouch_sm2_remove,
++	.probe = libretouch_probe,
++	.remove = libretouch_remove,
+ };
+-module_platform_driver(libretouch_sm2_driver);
++module_platform_driver(libretouch_driver);
+ 
+-MODULE_DESCRIPTION("ASoC machine driver for Bose SoundTouch 20 (SM2)");
++MODULE_DESCRIPTION("ASoC machine driver for Bose SoundTouch (SM2 and SCM)");
+ MODULE_AUTHOR("Bernhard Seibold <mail@bernhard-seibold.de>");
+ MODULE_LICENSE("GPL");

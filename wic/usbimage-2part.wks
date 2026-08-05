@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# short-description: Create USB disk image with 2 partitions for debugging
+# long-description: Creates a partitioned USB disk image for debugging.
+# First partition is FAT32 with uImage and DTB, second is ext4 rootfs.
+
+part --source bootimg-partition --fstype=vfat --label boot --active --align 1024 --use-uuid --fixed-size 128M
+part / --source rootfs --fstype=ext4 --label root --align 1024 --use-uuid

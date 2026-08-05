@@ -1,0 +1,421 @@
+From 31a023829f11993a0c73de0459cbc037083801f2 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sat, 1 Aug 2026 10:05:07 +0000
+Subject: [PATCH] ARM: dts: ti: wire up lisa-scm USB roles, ethernet and audio
+
+Everything the bring-up tree left out, now that the hardware behind each
+of those has been established on the board.
+
+USB: usb1 is a second controller that SM2 leaves unused, not the stick
+port.  The USB-A socket and the micro-B service port are muxed onto usb0
+here exactly as on SM2 -- microbdet and microbsel are wired as on
+spotty_scm -- so usb0 runs as OTG rather than gadget-only.  A
+gadget-only usb0 never moves the mux to host, so a stick in the socket
+never enumerates: booting scm-usb gets as far as "No USB root device
+found", the only host bus in the system being usb1.
+
+Ethernet: the board's port hangs off a DM870 USB bridge powered from
+gpio0_14, so eth0 binds to cdc_ether.  The SoC's own CPSW is not used
+here -- mac_sw and davinci_mdio_sw stay disabled.
+
+Audio: McASP0 + AIC3256, the same machine driver spotty_sm2 uses.  This
+was held back from the bring-up tree because the codec driver requires a
+firmware-name and no configuration existed for this product; there is one
+now (lisa_scm_normal.cfg, shipped by meta-libretouch's
+libretouch-firmware).
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/ti/omap/lisa-scm.dts    | 197 +++++++++++++++++-----
+ arch/arm/boot/dts/ti/omap/scm-common.dtsi |  96 +++++++++--
+ 2 files changed, 237 insertions(+), 56 deletions(-)
+
+diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+index 284c663d0cb8..5f9c9192a3af 100644
+--- a/arch/arm/boot/dts/ti/omap/lisa-scm.dts
++++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
+@@ -6,8 +6,8 @@
+  *
+  * SoC, DRAM, NAND and the UART3 console come from libretouch-common.dtsi; the
+  * SCM module's own pinmux, the SPI0 codec/airplay bus, the SPI1 display bus,
+- * the tps65910 PMIC and the USB-A host port come from scm-common.dtsi (shared
+- * with every other SCM board).  Only lisa's own wiring is below.
++ * the tps65910 PMIC and the second USB controller come from scm-common.dtsi
++ * (shared with every other SCM board).  Only lisa's own wiring is below.
+  *
+  * This is a bring-up tree.  It carries the parts of the board that are known
+  * from the module family and from lisa's own configuration -- the USB port
+@@ -25,6 +25,34 @@
+ 	model = "Bose SoundTouch adapter (lisa_scm)";
+ 	compatible = "libretouch,scm", "libretouch,lisa_scm", "ti,am33xx";
+ 
++	/*
++	 * McASP0 + AIC3256, the same machine driver spotty_sm2 uses.  What is
++	 * board/module specific is all here: the codec is on spi0 cs1 (spi1 cs1
++	 * on SM2), and the external converters have one reset line each instead
++	 * of the single shared one SM2 wires.  Both are driven together and to
++	 * the same value, so the order of the two entries does not matter.
++	 *
++	 * ampstby (gpio1_23) is deliberately left undriven, as on spotty_sm2 --
++	 * it is a manual bring-up control, not something a driver should own.
++	 */
++	sound {
++		compatible = "libretouch,scm-audio";
++		pinctrl-names = "default";
++		pinctrl-0 = <&audio_gpio_pins>;
++		mute-gpios = <&gpio1 17 GPIO_ACTIVE_LOW>;  /* mute_out, GPIO 49 */
++		dac-adc-reset-gpios = <&gpio3 19 GPIO_ACTIVE_HIGH>, /* dac_reset, GPIO 115 */
++				      <&gpio3 16 GPIO_ACTIVE_HIGH>; /* adc_reset, GPIO 112 */
++		psm-disable-gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>; /* psm_disable, GPIO 8 */
++
++		cpu {
++			sound-dai = <&mcasp0>;
++		};
++
++		codec {
++			sound-dai = <&aic3256>;
++		};
++	};
++
+ 	pwm_white: pwm-white {
+ 		compatible = "ti,omap-dmtimer-pwm";
+ 		#pwm-cells = <3>;
+@@ -42,10 +70,10 @@
+ 	};
+ 
+ 	/*
+-	 * Four status LEDs.  White and amber are dimmable, each off its own
+-	 * dmtimer; green and red are plain on/off GPIOs.  The two timers take
+-	 * the MDC and MDIO balls, which is only possible because this board has
+-	 * no ethernet -- see the note at the end of the file.
++	 * Four status LEDs. White and amber are dimmable, each off its own
++	 * dmtimer; green and red are plain on/off GPIOs. The two timers use the
++	 * MDC and MDIO balls, which this board can spare because its network
++	 * port is not on the SoC's CPSW -- see the note at the end of the file.
+ 	 */
+ 	led-controller {
+ 		compatible = "pwm-leds";
+@@ -108,20 +136,120 @@ &am33xx_pinmux {
+ 			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_OUTPUT_PULLDOWN, MUX_MODE1) /* uledy */
+ 		>;
+ 	};
++
++	/*
++	 * The two mux signals on usb0, on the pads and with the bias lisa's own
++	 * configuration gives them (GPMC_A0 and EMU0, both MUX_MODE7).  The
++	 * pull on microbsel matters only until the GPIO starts driving: pulled
++	 * up is the mux's peripheral position, so nothing switches the port to
++	 * host before the driver decides to.
++	 */
++	microb_mux_pins: microb-mux-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A0, PIN_INPUT_PULLDOWN, MUX_MODE7) /* gpio1_16, microbdet */
++			AM33XX_PADCONF(AM335X_PIN_EMU0, PIN_OUTPUT_PULLUP, MUX_MODE7)     /* gpio3_7, microbsel */
++		>;
++	};
+ };
+ 
+ /*
+- * The micro-B service port is a peripheral-only port on this board.  The other
+- * SCM products (spotty, mojo, taigan) run the same port as OTG through an
+- * external mux, and the mux's two signals -- "microbdet" and "microbsel" -- are
+- * wired on lisa too, but lisa's own configuration drives the controller as a
+- * gadget and never switches them.  Kept that way here: a USB stick belongs in
+- * the USB-A socket, which is a separate controller (usb1, enabled by
+- * scm-common.dtsi), and leaving usb0 a gadget is what makes the RNDIS netboot
+- * and USB-serial paths available over the service port.
++ * usb0 carries the micro-B service port and the USB-A socket through the same
++ * external mux SM2 uses -- "microbdet" reports which one is in use, "microbsel"
++ * switches it -- and both signals are wired on this board, on the same GPIOs
++ * and with the same polarity spotty_scm uses.
++ *
++ * lisa's own configuration is the odd one out among the SCM products: it pins
++ * the controller to gadget mode and never switches the mux, where spotty, mojo
++ * and taigan all run it as OTG.  That was followed here at first, and the
++ * consequence was that the board could not boot from a USB stick at all -- the
++ * stick sits behind a mux that is never moved to host.  Since the mux hardware
++ * is present either way, the port is run as OTG here, exactly as spotty-sm2.dts
++ * does it; the service port still falls back to gadget whenever no host-side
++ * cable is detected, so the RNDIS netboot and USB-serial paths are unaffected.
++ *
++ * If a lisa board turns out not to tolerate host mode on this port, put
++ * dr_mode = "peripheral" back and drop the two GPIO properties.
+  */
+ &usb0 {
+-	dr_mode = "peripheral";
++	pinctrl-0 = <&usb0_pins_default &microb_mux_pins>;
++	dr_mode = "otg";
++	id-gpios = <&gpio1 16 GPIO_ACTIVE_LOW>;     /* microbdet, GPIO 48 */
++	mux-sel-gpios = <&gpio3 7 GPIO_ACTIVE_LOW>; /* microbsel, GPIO 103 */
++};
++
++/*
++ * The AIC3256 on cs1 of the module's SPI0 bus, alongside the BCO control
++ * channel scm-common.dtsi puts on cs0.  It is the board's DSP, not its DAC:
++ * McASP AXR1 -> DIN -> miniDSP -> DOUT -> the external AK4384, whose reset is
++ * one of the two in the sound node above.  Hence the reset line's name,
++ * dsp_reset, and hence firmware-name being mandatory -- with no coefficient
++ * image loaded there is no program moving DIN to DOUT and the board is silent.
++ */
++&spi0 {
++	aic3256: libretouch-aic3256@1 {
++		#sound-dai-cells = <0>;
++		compatible = "libretouch,aic3256";
++		reg = <0x01>;
++		spi-max-frequency = <3000000>;
++		spi-cpha;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&aic3256_pins>;
++
++		firmware-name = "lisa_scm_normal.cfg";
++
++		reset-gpios = <&gpio3 18 GPIO_ACTIVE_LOW>; /* dsp_reset, GPIO 114 */
++	};
++};
++
++/*
++ * Clock master for the codec and the external converters, and the playback
++ * data path.  Every value below is the one the module runs at -- 2 x 32-bit
++ * left-justified framing, LRCLK 46.875 kHz -- and matches spotty_sm2 except
++ * for the two things the SCM module changes: capture arrives on AXR2 rather
++ * than AXR0, and PFUNC hands a different set of pins to the McASP-internal
++ * GPIO block, because on this module AXR0/ACLKR/AFSR are the three converter
++ * reset GPIOs and AHCLKR is the AXR2 pad.
++ */
++&mcasp0 {
++	#sound-dai-cells = <0>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mcasp0_pins>;
++	pinctrl-1 = <&mcasp0_pins_sleep>;
++
++	status = "okay";
++
++	op-mode = <0>;          /* MCASP_IIS_MODE */
++	/*
++	 * 2-slot TDM/I2S framing, slot count encoded by AFSXCTL/AFSRCTL =
++	 * 0x112/0x113 and active slot mask XTDM/RTDM = 0x3, exactly as on SM2.
++	 * The McASP quirk code forces the matching 32-bit slot framing.
++	 */
++	tdm-slots = <2>;
++	/* serializers:
++	 *   AXR0: inactive — its pad is adc_reset on this module
++	 *   AXR1: TX (playback to the AK4384 via the codec)
++	 *   AXR2: RX (capture, on the MCASP0_AHCLKR pad in mux 2)
++	 *   rest: inactive
++	 */
++	serial-dir = <
++		0  /* AXR0: inactive */
++		1  /* AXR1: TX */
++		2  /* AXR2: RX */
++		0 0 0 0 0 0
++	>;
++	ti,keep-tx-active-for-capture;
++	/*
++	 * Pins this module does not wire to the McASP, handed to the
++	 * McASP-internal GPIO block: AXR3-AXR5, AMUTE, ACLKR, AFSR and AHCLKR.
++	 * Giving away the receive clock and frame pins is safe because
++	 * ACLKXCTL has ASYNC = 0 -- the receiver runs off the transmit clock
++	 * generator.
++	 */
++	ti,pfunc = <0xe2000038>;
++	dismod = <0>;
++	tx-num-evt = <32>;
++	rx-num-evt = <32>;
+ };
+ 
+ &gpio0 {
+@@ -271,32 +399,21 @@ &gpio3 {
+ /*
+  * Still to be described, with what is already known about each:
+  *
+- *   Keypad.  A GPIO matrix: strobes on gpio0_28, gpio0_20, gpio0_17 and
+- *   gpio0_29, switchins on gpio0_22, gpio0_23 and gpio0_26 (all named above,
+- *   so gpioget/gpioset reach them today).  The wiring is a property of the SCM
+- *   module and is the same on every SCM board; which key sits where is not,
+- *   and lisa's key layout has to be recorded from the hardware before a
+- *   linux,keymap can be written down.
++ *   Keypad - no keypad exists on this device
++ *
++ *   Display - no display exists on this device
+  *
+- *   Display.  On spi1, chip select bit-banged on gpio2_24 rather than the
+- *   controller's native CS, reset on gpio2_18, D/C on gpio1_27, panel supply
+- *   from the PMIC's vdd3 regulator.  The panel's geometry -- resolution and
+- *   COM offset, which ssd130x needs and cannot probe -- is still unknown.
++ *   The amplifier's standby and fault lines, gpio1_23 and gpio1_24.  Audio is
++ *   described above and does not include them: ampstby is left to manual
++ *   bring-up on this board exactly as it is on spotty_sm2, and nothing yet
++ *   reads ampfault.
+  *
+- *   Audio.  The AIC3256 codec is on spi0 cs1 with its reset on gpio3_18 and
+- *   the converters' resets on gpio3_16 (ADC) and gpio3_19 (DAC); mute_out is
+- *   gpio1_17, the amplifier's standby and fault lines gpio1_23 and gpio1_24.
+- *   The machine driver now covers SCM: a board wires it up with a sound node
+- *   compatible with "libretouch,scm-audio", cpu/codec subnodes naming mcasp0
+- *   and the codec, both converter resets in dac-adc-reset-gpios, and on the
+- *   mcasp0 node serial-dir with AXR2 (not AXR0) as the receive serializer
+- *   plus ti,pfunc = <0xe2000038>.  What is still missing for lisa is the
+- *   codec's coefficient set for this product: the codec driver requires a
+- *   firmware-name and refuses to probe without it, so the nodes are left out
+- *   until lisa_scm's DSP image can be provided.
++ *   McASP1, the receive-only I2S link from the DM870.  scm-common.dtsi
++ *   already has its pinmux; what is missing is a second DAI link, which the
++ *   machine driver does not model.
+  *
+- *   No ethernet.  Unlike spotty, this board has no PHY: the MDC and MDIO balls
+- *   drive the two dimmable LEDs above, so mac_sw and davinci_mdio_sw stay off
+- *   (they are disabled by default in am33xx.dtsi and nothing here enables
+- *   them).
++ *   Ethernet is the CDC-ECM device exposed by the DM870 on usb1; the board
++ *   has no PHY on the SoC's own CPSW, and a bus scan finds nothing there.
++ *   Keep mac_sw and davinci_mdio_sw disabled; their pads belong to the PWM
++ *   LEDs, McASP1 and GPIO functions above.
+  */
+diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+index 54ec02dba7da..f245cc96d72e 100644
+--- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+@@ -1,4 +1,5 @@
+ /* SPDX-License-Identifier: GPL-2.0-only */
++#include <dt-bindings/gpio/gpio.h>
+ /*
+  * Hardware shared by every Common Module (SCM) board: the pinmux
+  * entries for the signals libretouch-common.dtsi's shared nodes reference
+@@ -11,12 +12,14 @@
+  * WiFi: all three MMC controllers are disabled and the radio talks over
+  * the SPI0 "airplay" device instead.
+  *
+- * SCM also differs from SM2 in having two USB ports on two controllers rather
+- * than one muxed port on one: usb1 is a plain host port (the USB-A socket),
+- * enabled here for every SCM board, while usb0 is the micro-B service port
+- * whose role is the board's business and is left to the board .dts.  On SM2
+- * both roles share usb0, which is why libretouch-common.dtsi disables usb1 and
+- * this file has to turn it back on.
++ * The USB side is the same as SM2's plus one: the micro-B service port and the
++ * USB-A socket share usb0 through the same external mux ("microbdet" reports
++ * which is in use, "microbsel" switches it), so usb0's role stays the board
++ * .dts's business exactly as it is on SM2.  What SCM adds is usb1, a second
++ * controller SM2 leaves unused. On SCM it is the internal host link to the
++ * DM870 network co-processor, so this file enables it and powers that device.
++ * libretouch-common.dtsi disables usb1 for SM2's sake, which is why this file
++ * has to turn it back on.
+  *
+  * The two module families do not share pin offsets even for identically-named
+  * signals: UART3 console, SPI0/1 and McASP route to different balls on the
+@@ -75,6 +78,13 @@ &am33xx_pinmux {
+ 		>;
+ 	};
+ 
++	dm870_power_pin: dm870-power-pin {
++		pinctrl-single,pins = <
++			/* GPIO mode, output, held inactive by the pad pull-up. */
++			AM33XX_PADCONF(AM335X_PIN_UART1_RXD, PIN_OUTPUT_PULLUP, MUX_MODE7)
++		>;
++	};
++
+ 	/*
+ 	 * NAND's default-state pins (nandflash_pins_s0) turned out identical
+ 	 * to SM2's once SM2 also muxed GPMC_WPN, so that group now lives in
+@@ -185,6 +195,37 @@ &am33xx_pinmux {
+ 		>;
+ 	};
+ 
++	/*
++	 * The audio control lines that are not McASP signals.  Three of them
++	 * sit on the very MCASP0_* balls the module gave up when McASP0 moved
++	 * to the substitute pads above, which is why they appear here rather
++	 * than in a board file: the assignment is a property of the module and
++	 * is identical on every SCM product.
++	 *
++	 * They are split into two groups by consumer, because a pin group can
++	 * only be claimed once: the codec's own reset is claimed by the SPI
++	 * device (so that the mux is in place before the codec driver toggles
++	 * it), everything else by the sound card.
++	 *
++	 * Pull directions reproduce the state each line has to be in before its
++	 * driver takes over: the three resets and the output mute asserted
++	 * (LOW), psm_disable set (HIGH).
++	 */
++	aic3256_pins: aic3256-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKR, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio3_18, dsp_reset */
++		>;
++	};
++
++	audio_gpio_pins: audio-gpio-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR0, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio3_16, adc_reset */
++			AM33XX_PADCONF(AM335X_PIN_MCASP0_FSR, PIN_OUTPUT_PULLDOWN, MUX_MODE7)  /* gpio3_19, dac_reset */
++			AM33XX_PADCONF(AM335X_PIN_GPMC_A1, PIN_OUTPUT_PULLDOWN, MUX_MODE7)     /* gpio1_17, mute_out */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA12, PIN_OUTPUT_PULLUP, MUX_MODE7)    /* gpio0_8, psm_disable */
++		>;
++	};
++
+ 	/*
+ 	 * McASP1 is a receive-only I2S slave on SCM: three pins, all inputs,
+ 	 * and no AHCLKR -- the far end supplies both the bit clock and the
+@@ -210,18 +251,37 @@ &am33xx_pinmux {
+ };
+ 
+ /*
+- * The USB-A socket, on its own controller.  This is the port a USB stick goes
+- * into, so every boot path that mounts a root filesystem from one depends on
+- * this node -- including the appended-DTB scm-common.dts, which has no board
+- * .dts to add it.  Host-only: there is no ID pin and no mux on this port.
++ * The second USB controller, which SM2 does not use at all -- it is enabled and
++ * driving VBUS on every SCM board.  It is not an external port: it goes to the
++ * on-module co-processor known on this board as the "BCO", an SMSC JukeBlox
++ * DM870.  That is the streaming and network front end on the lisa products --
++ * it owns the radio and the IP stack, and the AM335x reaches the network
++ * through it -- so what appears here is a CDC Ethernet device, 5432:1234
++ * ("BCO"/"CDC") when the module is running its application firmware and
++ * 5432:1235 when it is in its bootloader.  cdc_ether binds it with no board
++ * glue, which is all this node has to provide.
++ *
++ * The rest of the module is reached elsewhere: control over the spi0
++ * "airplay" device below, and firmware updates over UART5 (ttyO5, on the
++ * MII1_COL/MII1_RX_DV pads). gpio0_14 "dm870pwr" is its active-low power
++ * line; the hog below asserts it so the module comes up powered.
+  */
+ &usb1 {
+ 	pinctrl-names = "default";
+-	pinctrl-0 = <&usb1_pins_default>;
++	pinctrl-0 = <&usb1_pins_default &dm870_power_pin>;
+ 	dr_mode = "host";
+ 	status = "okay";
+ };
+ 
++&gpio0 {
++	dm870-power-hog {
++		gpio-hog;
++		gpios = <14 GPIO_ACTIVE_HIGH>;
++		output-low;
++		line-name = "dm870pwr";
++	};
++};
++
+ &spi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&spi0_pins>;
+@@ -231,11 +291,15 @@ &spi0 {
+ 	status = "okay";
+ 
+ 	/*
+-	 * Identical across all four SCM boards (spotty, lisa, mojo, taigan):
+-	 * same pins, frequency and chip-select.  The AIC3256 codec sits on
+-	 * cs1 of this same bus; it's board-specific (firmware-name differs
+-	 * per board, and it's the least-verified part of this file) so it's
+-	 * left for the board .dts to add.
++	 * The control channel to the BCO -- the same SMSC JukeBlox DM870 that
++	 * appears on usb1 above, not a second device -- paired with the
++	 * "air_nreq" handshake GPIO.  Identical across all four SCM boards
++	 * (spotty, lisa, mojo, taigan): same pins, frequency and chip-select.
++	 * Nothing in-tree matches this compatible, so today the node is inert
++	 * and no /dev/spidev appears.  The AIC3256 codec sits on cs1 of this
++	 * same bus; it's board-specific (firmware-name differs per board, and
++	 * it's the least-verified part of this file) so it's left for the
++	 * board .dts to add.
+ 	 */
+ 	airplay@0 {
+ 		compatible = "libretouch,airplay";

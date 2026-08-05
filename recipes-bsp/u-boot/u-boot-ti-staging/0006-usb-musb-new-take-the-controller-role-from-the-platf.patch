@@ -1,0 +1,138 @@
+From cebabe8936760e4de17e2bcbc34de400e5a39c62 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:35:54 +0000
+Subject: [PATCH 06/11] usb: musb-new: take the controller role from the
+ platform data
+
+The DSPS wrapper picks host or peripheral from the physical ID pin
+unless it is told otherwise, and the AM33xx platform data the SPL binds
+statically leaves musb_hdrc_platform_data.mode unset, so both roles come
+up as whatever the ID input happens to read.  On a board that routes it
+to neither rail, or through a mux, the controller can end up in the
+opposite role to the driver that just bound to it.
+
+Set the mode in the host and peripheral probes, where it is already
+known from which driver is binding, and program the wrapper's MODE
+register from it: IDDIG_MUX selects the software IDDIG value, and IDDIG
+then selects the role.  A board that does drive the ID pin sensibly ends
+up in the same role it did before.
+
+Two more things the same path needs:
+
+  - The AM335x PHY needs about a millisecond after power-up before
+    another PHY register may be touched, and dsps_musb_init() programs
+    PHY_UTMI immediately after the set_phy_power() callback returns.
+    Wait it out in the callback.
+  - musb_pullup() writes MUSB_POWER and returns.  The write is posted,
+    so a caller that continues straight into something the host can
+    observe races the pull-up actually appearing.  Read the register
+    back to flush it.
+
+ti_musb_host_probe() and its driver are also put behind
+CONFIG_USB_MUSB_HOST, so a gadget-only build does not carry them.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ drivers/usb/musb-new/musb_dsps.c   | 15 +++++++++++++++
+ drivers/usb/musb-new/musb_gadget.c |  2 ++
+ drivers/usb/musb-new/ti-musb.c     | 13 +++++++++++++
+ 3 files changed, 30 insertions(+)
+
+diff --git a/drivers/usb/musb-new/musb_dsps.c b/drivers/usb/musb-new/musb_dsps.c
+index b73f3531ce2..d1fefa25e79 100644
+--- a/drivers/usb/musb-new/musb_dsps.c
++++ b/drivers/usb/musb-new/musb_dsps.c
+@@ -453,6 +453,21 @@ static int dsps_musb_init(struct musb *musb)
+ 	/* Reset the musb */
+ 	dsps_writel(reg_base, wrp->control, (1 << wrp->reset));
+ 
++#ifdef __UBOOT__
++	/*
++	 * AM33xx boards do not necessarily expose the USB ID pin in the same
++	 * state.  Force the wrapper role selected by the U-Boot platform data
++	 * instead of leaving it dependent on the physical ID input.
++	 */
++	val = dsps_readl(reg_base, wrp->mode);
++	val |= BIT(7); /* IDDIG_MUX: use the software IDDIG value */
++	if (musb->board_mode == MUSB_PERIPHERAL)
++		val |= BIT(wrp->iddig);
++	else if (musb->board_mode == MUSB_HOST)
++		val &= ~BIT(wrp->iddig);
++	dsps_writel(reg_base, wrp->mode, val);
++#endif
++
+ 	/* Start the on-chip PHY and its PLL. */
+ 	if (data && data->set_phy_power)
+ 		data->set_phy_power(data->dev, 1);
+diff --git a/drivers/usb/musb-new/musb_gadget.c b/drivers/usb/musb-new/musb_gadget.c
+index 08fac829ce7..530bb511fbe 100644
+--- a/drivers/usb/musb-new/musb_gadget.c
++++ b/drivers/usb/musb-new/musb_gadget.c
+@@ -1720,6 +1720,8 @@ static void musb_pullup(struct musb *musb, int is_on)
+ 	dev_dbg(musb->controller, "gadget D+ pullup %s\n",
+ 		is_on ? "on" : "off");
+ 	musb_writeb(musb->mregs, MUSB_POWER, power);
++	/* Flush the posted SOFTCONN write before the caller continues. */
++	musb_readb(musb->mregs, MUSB_POWER);
+ }
+ 
+ #if 0
+diff --git a/drivers/usb/musb-new/ti-musb.c b/drivers/usb/musb-new/ti-musb.c
+index 967d0953875..fcd55bdd972 100644
+--- a/drivers/usb/musb-new/ti-musb.c
++++ b/drivers/usb/musb-new/ti-musb.c
+@@ -15,6 +15,7 @@
+ #include <linux/usb/otg.h>
+ #include <dm/device-internal.h>
+ #include <dm/lists.h>
++#include <linux/delay.h>
+ 
+ #include <asm/io.h>
+ #include <asm/omap_musb.h>
+@@ -43,6 +44,12 @@ static void ti_musb_set_phy_power(struct udevice *dev, u8 on)
+ 		clrsetbits_le32(plat->ctrl_mod_base,
+ 				CM_PHY_PWRDN | CM_PHY_OTG_PWRDN,
+ 				OTGVDET_EN | OTGSESSENDEN);
++		/*
++		 * AM335x PHY power-up needs about 1 ms before any other USB
++		 * PHY register is accessed.  In particular, dsps_musb_init()
++		 * programs PHY_UTMI immediately after this callback.
++		 */
++		mdelay(1);
+ 	} else {
+ 		clrsetbits_le32(plat->ctrl_mod_base, 0,
+ 				CM_PHY_PWRDN | CM_PHY_OTG_PWRDN);
+@@ -145,6 +152,7 @@ static int ti_musb_of_to_plat(struct udevice *dev)
+ }
+ #endif
+ 
++#if IS_ENABLED(CONFIG_USB_MUSB_HOST)
+ static int ti_musb_host_probe(struct udevice *dev)
+ {
+ 	struct musb_host_data *host = dev_get_priv(dev);
+@@ -153,6 +161,8 @@ static int ti_musb_host_probe(struct udevice *dev)
+ 	int ret;
+ 
+ 	priv->desc_before_addr = true;
++	/* Static AM33xx SPL platform data does not set the controller role. */
++	plat->plat.mode = MUSB_HOST;
+ 
+ 	host->host = musb_init_controller(&plat->plat,
+ 					  NULL,
+@@ -208,6 +218,7 @@ U_BOOT_DRIVER(ti_musb_host) = {
+ 	.plat_auto	= sizeof(struct ti_musb_plat),
+ 	.priv_auto	= sizeof(struct musb_host_data),
+ };
++#endif /* CONFIG_USB_MUSB_HOST */
+ 
+ #if CONFIG_IS_ENABLED(DM_USB_GADGET)
+ struct ti_musb_peripheral {
+@@ -239,6 +250,8 @@ static int ti_musb_peripheral_probe(struct udevice *dev)
+ 	struct ti_musb_plat *plat = dev_get_plat(dev);
+ 	int ret;
+ 
++	/* Static AM33xx SPL platform data does not set the controller role. */
++	plat->plat.mode = MUSB_PERIPHERAL;
+ 	priv->periph = musb_init_controller(&plat->plat,
+ 					    NULL,
+ 					    plat->base);

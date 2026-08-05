@@ -1,0 +1,55 @@
+From b0c6a1ad462e95c821264b6e4fe9530ff3c31c43 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:35:32 +0000
+Subject: [PATCH 05/11] am33xx: wait for a clock domain to accept the
+ transition it was given
+
+enable_clock_domain() writes CLKTRCTRL and returns.  Unlike a module's
+CLKCTRL there is no IDLEST field to poll on a clock domain, so the only
+way to tell the write has taken effect is to read the field back until
+it reads what was written.
+
+Without that, code that enables a domain and immediately touches a
+module inside it can get there first.  Bound the wait and return quietly
+on expiry -- there is nothing useful to do about it this early, and the
+console may well be the thing being brought up.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ arch/arm/mach-omap2/am33xx/clock.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/arch/arm/mach-omap2/am33xx/clock.c b/arch/arm/mach-omap2/am33xx/clock.c
+index cc955345db9..0dc6b004a6b 100644
+--- a/arch/arm/mach-omap2/am33xx/clock.c
++++ b/arch/arm/mach-omap2/am33xx/clock.c
+@@ -145,6 +145,21 @@ static inline void enable_clock_module(u32 *const clkctrl_addr, u32 enable_mode,
+ 		wait_for_clk_enable(clkctrl_addr);
+ }
+ 
++static inline void wait_for_clk_domain_enable(u32 *const clkctrl_reg,
++					      u32 enable_mode)
++{
++	u32 bound = LDELAY;
++
++	/* CLKSTCTRL has no domain IDLEST field; confirm request acceptance here. */
++	while (((readl(clkctrl_reg) & CD_CLKCTRL_CLKTRCTRL_MASK) >>
++		CD_CLKCTRL_CLKTRCTRL_SHIFT) != enable_mode) {
++		if (--bound == 0) {
++			debug("Clock-domain enable failed for %p\n", clkctrl_reg);
++			return;
++		}
++	}
++}
++
+ static inline void wait_for_clk_disable(u32 *clkctrl_addr)
+ {
+ 	u32 clkctrl, idlest = MODULE_CLKCTRL_IDLEST_FULLY_FUNCTIONAL;
+@@ -176,6 +191,7 @@ static inline void enable_clock_domain(u32 *const clkctrl_reg, u32 enable_mode)
+ {
+ 	clrsetbits_le32(clkctrl_reg, CD_CLKCTRL_CLKTRCTRL_MASK,
+ 			enable_mode << CD_CLKCTRL_CLKTRCTRL_SHIFT);
++	wait_for_clk_domain_enable(clkctrl_reg, enable_mode);
+ 	debug("Enable clock domain - %p\n", clkctrl_reg);
+ }
+ 

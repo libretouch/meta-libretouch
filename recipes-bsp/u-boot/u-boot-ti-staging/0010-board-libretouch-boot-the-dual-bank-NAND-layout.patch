@@ -1,0 +1,304 @@
+From b18fd4717add29749de2adcff6c56fc0cf54be84 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 5 Aug 2026 14:37:26 +0000
+Subject: [PATCH 10/11] board: libretouch: boot the dual-bank NAND layout
+
+These boards keep two copies of the kernel and the root filesystem in
+NAND, Ping and Pong, so that an update always writes the bank it is not
+running from.  The state of each kernel is recorded in the first five
+characters of its uImage name field: Linux for the current known-good
+image, Linxt for one that has been installed and should boot next, Linpv
+for the previous one, Linub and Linem for installed-but-not-yet-booted.
+
+Booting that layout takes two commands, both added here:
+
+  - slotselect reads the two kernel headers, applies the bank-selection
+    rules to their signatures and leaves the answer in ${nandbank},
+    which the boot command expands into the UBI volume, the kernel
+    partition and the mtd the kernel is told to mount.  A header that
+    cannot be read counts as an unknown signature.
+  - fixsig writes "Linux" back over the name of the image already in
+    RAM.  The header checksum covers the name, and only "Linux" leaves
+    it correct -- which is the point of the scheme, since bootm rejects
+    a bad header long before it looks at the payload, so an image whose
+    installation did not complete cannot boot.  Restoring the name in
+    RAM restores the header to what its stored checksum was computed
+    over; the copy in flash keeps its signature, so the bookkeeping
+    survives.  It re-checks the header afterwards and fails if the name
+    was not the only thing wrong, so it cannot launder an image that is
+    corrupt for another reason.
+
+nandboot ends "...; fixsig ${loadaddr} && bootm ...", and bootcmd runs
+slotselect ahead of it.
+
+Verified against a kernel in the Ping bank:
+
+    => mw.b 0x82000023 0x78 1   (make the name "Linxt-3.")
+    => bootm 0x82000000
+    Bad Header Checksum
+    ERROR -22: can't get kernel image!
+    => fixsig 0x82000000
+    fixsig: Linxt -> Linux
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ board/libretouch/am335x/Makefile         |   2 +-
+ board/libretouch/am335x/cmd_fixsig.c     |  80 +++++++++++++++
+ board/libretouch/am335x/cmd_slotselect.c | 120 +++++++++++++++++++++++
+ include/configs/am335x_libretouch.h      |   5 +-
+ 4 files changed, 204 insertions(+), 3 deletions(-)
+ create mode 100644 board/libretouch/am335x/cmd_fixsig.c
+ create mode 100644 board/libretouch/am335x/cmd_slotselect.c
+
+diff --git a/board/libretouch/am335x/Makefile b/board/libretouch/am335x/Makefile
+index 216ad1e6211..c6106933183 100644
+--- a/board/libretouch/am335x/Makefile
++++ b/board/libretouch/am335x/Makefile
+@@ -14,5 +14,5 @@ obj-y	+= board.o bootinfo.o
+ # record.  U-Boot proper only -- the SPL has neither an environment to publish
+ # it into nor the room to read NAND for it.
+ ifndef CONFIG_XPL_BUILD
+-obj-y	+= libretouch.o
++obj-y	+= libretouch.o cmd_fixsig.o cmd_slotselect.o
+ endif
+diff --git a/board/libretouch/am335x/cmd_fixsig.c b/board/libretouch/am335x/cmd_fixsig.c
+new file mode 100644
+index 00000000000..bed0847125f
+--- /dev/null
++++ b/board/libretouch/am335x/cmd_fixsig.c
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * cmd_fixsig.c
++ *
++ * The dual-bank NAND layout these boards use records the state of a kernel
++ * slot in the first five characters of the uImage name field:
++ *
++ *	Linux	the current, known-good kernel
++ *	Linxt	boot this slot next -- just updated, not yet booted
++ *	Linpv	the previous kernel, still bootable
++ *	Linub	installed but not yet booted
++ *	Linem	the same, for the factory-reset modes
++ *
++ * The header checksum is computed over the name as well, and only "Linux"
++ * leaves it correct.  That is what makes the scheme work: an image whose
++ * installation did not complete cannot boot, because bootm rejects the header
++ * long before it looks at the payload.
++ *
++ * fixsig writes "Linux" back over the name of an image already in RAM, which
++ * restores the header to what its stored checksum was computed over, so a boot
++ * command can be spelled "...; fixsig; bootm ...".  It touches RAM only: the
++ * copy in flash keeps its signature and the slot bookkeeping stays intact.
++ */
++
++#include <command.h>
++#include <image.h>
++#include <mapmem.h>
++#include <vsprintf.h>
++#include <linux/string.h>
++
++#define FIXSIG_GOOD	"Linux"
++#define FIXSIG_LEN	5
++
++static int do_fixsig(struct cmd_tbl *cmdtp, int flag, int argc,
++		     char *const argv[])
++{
++	struct legacy_img_hdr *hdr;
++	char was[FIXSIG_LEN + 1];
++	ulong addr;
++
++	addr = argc > 1 ? hextoul(argv[1], NULL) : image_load_addr;
++	hdr = map_sysmem(addr, sizeof(*hdr));
++
++	if (image_get_magic(hdr) != IH_MAGIC) {
++		printf("fixsig: no uImage at %08lx\n", addr);
++		return CMD_RET_FAILURE;
++	}
++
++	memcpy(was, image_get_name(hdr), FIXSIG_LEN);
++	was[FIXSIG_LEN] = '\0';
++
++	if (!memcmp(was, FIXSIG_GOOD, FIXSIG_LEN))
++		return CMD_RET_SUCCESS;
++
++	memcpy((char *)image_get_name(hdr), FIXSIG_GOOD, FIXSIG_LEN);
++
++	/*
++	 * If the header still does not check out, the name was not the only
++	 * thing wrong with it.  Say so rather than hand bootm a broken image:
++	 * the point of the signature scheme is that such an image must not
++	 * boot.
++	 */
++	if (!image_check_hcrc(hdr)) {
++		printf("fixsig: %s -> Linux, but the header checksum is still bad\n",
++		       was);
++		return CMD_RET_FAILURE;
++	}
++
++	printf("fixsig: %s -> Linux\n", was);
++
++	return CMD_RET_SUCCESS;
++}
++
++U_BOOT_CMD(fixsig, 2, 0, do_fixsig,
++	   "restore the Linux signature of a kernel image in RAM",
++	   "[addr]\n"
++	   "    - rewrite the uImage name at addr (default ${loadaddr}) back to\n"
++	   "      \"Linux\", so bootm accepts an image flagged as\n"
++	   "      Linxt/Linpv/Linub/Linem.  RAM only; the flash is not touched."
++);
+diff --git a/board/libretouch/am335x/cmd_slotselect.c b/board/libretouch/am335x/cmd_slotselect.c
+new file mode 100644
+index 00000000000..a5a4b83db7b
+--- /dev/null
++++ b/board/libretouch/am335x/cmd_slotselect.c
+@@ -0,0 +1,120 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Select a kernel bank on the dual-bank SoundTouch NAND layout.
++ *
++ * The layout keeps two copies of the kernel, Ping and Pong, and records the
++ * state of each in the first five bytes of its legacy-uImage name -- see
++ * cmd_fixsig.c for the signatures.  An update writes the bank it is not
++ * running from and marks it Linxt; this command works out which of the two to
++ * boot from what the two headers say.
++ */
++
++#include <command.h>
++#include <env.h>
++#include <image.h>
++#include <jffs2/load_kernel.h>
++#include <linux/errno.h>
++#include <linux/string.h>
++#include <nand.h>
++
++#define SLOT_SIG_LEN	5
++#define SLOT_SIG_LINUX	"Linux"
++#define SLOT_SIG_NEXT	"Linxt"
++
++struct slot_header {
++	struct legacy_img_hdr image;
++};
++
++static int read_slot_header(const char *partname, struct slot_header *header)
++{
++	struct mtd_device *dev;
++	struct mtd_info *mtd;
++	struct part_info *part;
++	size_t len = sizeof(*header);
++	u8 part_num;
++	int ret;
++
++	memset(header, 0xff, sizeof(*header));
++
++	ret = mtdparts_init();
++	if (ret)
++		return ret;
++
++	ret = find_dev_and_part(partname, &dev, &part_num, &part);
++	if (ret)
++		return ret;
++	if (dev->id->type != MTD_DEV_TYPE_NAND)
++		return -ENODEV;
++
++	mtd = get_nand_dev_by_index(dev->id->num);
++	if (!mtd)
++		return -ENODEV;
++
++	ret = nand_read_skip_bad(mtd, part->offset, &len, NULL, part->size,
++				 (u_char *)header);
++	if (ret)
++		return ret;
++	if (len != sizeof(*header))
++		return -EIO;
++
++	return 0;
++}
++
++static bool signature_is(const struct slot_header *header, const char *value)
++{
++	return !memcmp(image_get_name(&header->image), value, SLOT_SIG_LEN);
++}
++
++static const char *signature_name(const struct slot_header *header)
++{
++	if (signature_is(header, SLOT_SIG_NEXT))
++		return SLOT_SIG_NEXT;
++	if (signature_is(header, SLOT_SIG_LINUX))
++		return SLOT_SIG_LINUX;
++	return "other";
++}
++
++static int do_slotselect(struct cmd_tbl *cmdtp, int flag, int argc,
++			 char *const argv[])
++{
++	struct slot_header ping, pong;
++	const char *bank;
++	int ping_ret, pong_ret;
++
++	ping_ret = read_slot_header("NAND.Kernel-Ping", &ping);
++	pong_ret = read_slot_header("NAND.Kernel-Pong", &pong);
++	if (ping_ret)
++		printf("slotselect: cannot read Ping header (%d)\n", ping_ret);
++	if (pong_ret)
++		printf("slotselect: cannot read Pong header (%d)\n", pong_ret);
++
++	/*
++	 * Rule order:
++	 *   Ping Linxt; Pong Linxt; Pong not Linux; only Pong Linux; Ping.
++	 * A failed read is deliberately treated as an unknown signature.
++	 */
++	if (signature_is(&ping, SLOT_SIG_NEXT))
++		bank = "Ping";
++	else if (signature_is(&pong, SLOT_SIG_NEXT))
++		bank = "Pong";
++	else if (!signature_is(&pong, SLOT_SIG_LINUX))
++		bank = "Ping";
++	else if (!signature_is(&ping, SLOT_SIG_LINUX))
++		bank = "Pong";
++	else
++		bank = "Ping";
++
++	if (env_set("nandbank", bank))
++		return CMD_RET_FAILURE;
++
++	printf("slotselect: Ping=%s Pong=%s -> %s\n",
++	       signature_name(&ping), signature_name(&pong), bank);
++
++	return CMD_RET_SUCCESS;
++}
++
++U_BOOT_CMD(slotselect, 1, 0, do_slotselect,
++	   "select a kernel bank from the NAND slot signatures",
++	   "\n"
++	   "    - set ${nandbank} using the Ping/Pong selection rules"
++);
+diff --git a/include/configs/am335x_libretouch.h b/include/configs/am335x_libretouch.h
+index 1aaa1b70efa..312b05fcc43 100644
+--- a/include/configs/am335x_libretouch.h
++++ b/include/configs/am335x_libretouch.h
+@@ -60,13 +60,14 @@
+ 		"ubifsmount ubi0 && " \
+ 		"run loadfdt && " \
+ 		"nand read ${loadaddr} NAND.Kernel-${nandbank} && " \
++		"fixsig ${loadaddr} && " \
+ 		"bootm ${loadaddr} - ${fdtaddr}\0" \
+ 	"nandboot_ping=setenv nandbank Ping; run nandboot\0" \
+ 	"nandboot_pong=setenv nandbank Pong; run nandboot\0"
+ 
+ #define BOOTENV_DEV_NAND(devtypeu, devtypel, instance) \
+ 	"bootcmd_" #devtypel "=" \
+-	"run nandboot\0"
++	"slotselect && run nandboot\0"
+ 
+ #define BOOTENV_DEV_NAME_NAND(devtypeu, devtypel, instance) \
+ 	#devtypel #instance " "
+@@ -128,7 +129,7 @@
+ 		"if test \"${boot_device}\" = USB; then " \
+ 			"run usbnetboot; " \
+ 		"else " \
+-			"run nandboot; " \
++			"slotselect && run nandboot; " \
+ 		"fi\0"
+ 
+ #ifndef CONFIG_XPL_BUILD

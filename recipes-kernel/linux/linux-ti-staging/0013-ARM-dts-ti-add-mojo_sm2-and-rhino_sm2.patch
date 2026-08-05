@@ -1,0 +1,1664 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 7 Aug 2026 10:22:24 +0000
+Subject: [PATCH] ARM: dts: ti: add mojo_sm2 and rhino_sm2
+
+mojo (SoundTouch 30 Series III) is the same board as spotty (SoundTouch 20
+Series III) -- same SM2 module, same OLED, Ethernet port, USB mux, keypad
+and IR codes -- so the two now share spotty-mojo-common.dtsi and their .dts
+files carry nothing but the model name and the miniDSP configuration.
+
+rhino (SoundTouch 10) shares the module, the audio path, the keypad and the
+IR receiver with them, but has no OLED, no Ethernet port and no USB-A
+socket, and puts seven more LEDs on the balls those would have used.  What
+all three have in common moved to sm2-speaker-common.dtsi.
+
+SPI1 chip select 0 is the display's, so it leaves the module's pin group and
+becomes one of its own that the boards with a panel append to spi1's
+pinctrl-0; rhino drives an LED from that ball.  Beyond that, and the rename
+of gpiodev_spotty_default to usb_mux_pins now that mojo shares it, spotty's
+compiled tree is unchanged.
+
+Neither new board has been checked against real hardware.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ arch/arm/boot/dts/ti/omap/Makefile            |   2 +
+ arch/arm/boot/dts/ti/omap/mojo-sm2.dts        |  25 +
+ arch/arm/boot/dts/ti/omap/rhino-sm2.dts       | 189 +++++
+ arch/arm/boot/dts/ti/omap/sm2-common.dtsi     |  14 +-
+ .../boot/dts/ti/omap/sm2-speaker-common.dtsi  | 431 ++++++++++++
+ .../boot/dts/ti/omap/spotty-mojo-common.dtsi  | 251 +++++++
+ arch/arm/boot/dts/ti/omap/spotty-sm2.dts      | 648 +-----------------
+ 7 files changed, 921 insertions(+), 639 deletions(-)
+ create mode 100644 arch/arm/boot/dts/ti/omap/mojo-sm2.dts
+ create mode 100644 arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+ create mode 100644 arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
+ create mode 100644 arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
+
+diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
+index ea74d7a9bd0b..745f13cb067c 100644
+--- a/arch/arm/boot/dts/ti/omap/Makefile
++++ b/arch/arm/boot/dts/ti/omap/Makefile
+@@ -128,6 +128,8 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+ 	am335x-wega-rdk.dtb \
+ 	am335x-osd3358-sm-red.dtb \
+ 	spotty-sm2.dtb \
++	mojo-sm2.dtb \
++	rhino-sm2.dtb \
+ 	common-sm2.dtb \
+ 	lisa-scm.dtb \
+ 	common-scm.dtb
+diff --git a/arch/arm/boot/dts/ti/omap/mojo-sm2.dts b/arch/arm/boot/dts/ti/omap/mojo-sm2.dts
+new file mode 100644
+index 000000000000..90cc87321199
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/mojo-sm2.dts
+@@ -0,0 +1,25 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/dts-v1/;
++
++/*
++ * Bose SoundTouch 30 Series III.
++ *
++ * mojo and spotty (SoundTouch 20 Series III) are the same board -- same SM2
++ * module, same OLED, same Ethernet port, same USB mux, same keypad and IR
++ * codes -- so everything is in spotty-mojo-common.dtsi and only the name and
++ * the miniDSP configuration are here.  What differs between the two products
++ * is the cabinet, the drivers and the amplifier, none of which the SoC can
++ * see; the tuning that does account for them lives in the codec configuration
++ * named below.
++ */
++
++#include "spotty-mojo-common.dtsi"
++
++/ {
++	model = "Bose Soundtouch 30 (mojo_sm2)";
++	compatible = "libretouch,sm2", "libretouch,mojo_sm2", "ti,am33xx";
++};
++
++&aic3256 {
++	firmware-name = "mojo_sm2_normal.cfg";
++};
+diff --git a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+new file mode 100644
+index 000000000000..6e6059e80290
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+@@ -0,0 +1,189 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/dts-v1/;
++
++/*
++ * Bose SoundTouch 10.
++ *
++ * The same SM2 module and the same audio path, keypad and IR receiver as
++ * spotty and mojo -- all of that comes from sm2-speaker-common.dtsi.  Three
++ * things the bigger speakers have are absent here, and each of them frees the
++ * balls that carry the LEDs below:
++ *
++ *   - no OLED, so no SPI1 chip select 0, no reset/D-C lines and no switched
++ *     3.3 V display rail;
++ *   - no Ethernet port, so the CPSW and its MDIO bus stay disabled;
++ *   - no USB-A socket, so there is no mux in front of the micro-USB port and
++ *     none of the mux GPIOs the other boards drive.  usb0 is the bare
++ *     micro-USB service port, which makes USB-RNDIS network boot the only
++ *     development path onto this board -- see docs/usb-rndis-boot.md.
++ *
++ * Seven LEDs sit on those balls instead.  Nothing is known about what each one
++ * lights up, so they are exported under the signal names the board itself
++ * uses; the two status LEDs the whole family shares (uledw, uledy) come from
++ * sm2-speaker-common.dtsi as usual.
++ *
++ * They are on/off only, and on this board that is close to the best the SoC
++ * offers.  Five of the seven balls -- gpmc_clk, spi0_d1, lcd_data3, lcd_data6
++ * and lcd_hsync -- have no PWM peripheral in any mux mode at all; only rled4
++ * (uart1_ctsn, timer6) and rled8 (lcd_data10, ehrpwm1A, the sibling channel of
++ * the ehrpwm1B that already drives uledy) could be dimmed in hardware.  Rather
++ * than have two of the seven behave differently from the rest, all seven are
++ * plain GPIOs.  If brightness ever turns out to matter, those two are free
++ * upgrades and the remaining five can go through pwm-gpio, a soft PWM on an
++ * hrtimer, at the cost of the wakeups.
++ *
++ * None of this has been checked against real hardware yet.
++ */
++
++#include "sm2-speaker-common.dtsi"
++
++/ {
++	model = "Bose Soundtouch 10 (rhino_sm2)";
++	compatible = "libretouch,sm2", "libretouch,rhino_sm2", "ti,am33xx";
++
++	led-controller-1 {
++		compatible = "gpio-leds";
++		pinctrl-names = "default";
++		pinctrl-0 = <&rhino_led_pins>;
++
++		led-2 {
++			label = "rled2";
++			gpios = <&gpio2 1 GPIO_ACTIVE_HIGH>;  /* GPIO 65 */
++			default-state = "off";
++		};
++
++		led-3 {
++			label = "rled3";
++			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;  /* GPIO 4 */
++			default-state = "off";
++		};
++
++		led-4 {
++			label = "rled4";
++			gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>; /* GPIO 12 */
++			default-state = "off";
++		};
++
++		led-5 {
++			label = "rled5";
++			gpios = <&gpio2 12 GPIO_ACTIVE_HIGH>; /* GPIO 76 */
++			default-state = "off";
++		};
++
++		led-6 {
++			label = "rled6";
++			gpios = <&gpio2 9 GPIO_ACTIVE_HIGH>;  /* GPIO 73 */
++			default-state = "off";
++		};
++
++		led-7 {
++			label = "rled7";
++			gpios = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* GPIO 87 */
++			default-state = "off";
++		};
++
++		led-8 {
++			label = "rled8";
++			gpios = <&gpio2 16 GPIO_ACTIVE_HIGH>; /* GPIO 80 */
++			default-state = "off";
++		};
++	};
++};
++
++&am33xx_pinmux {
++	/*
++	 * On spotty and mojo these seven balls are the USB mux control lines
++	 * (gpmc_clk, spi0_d1), the OLED's chip select, reset and D-C lines
++	 * (uart1_ctsn, lcd_data3, lcd_data6) and the display rail's enable
++	 * (lcd_hsync).  rhino has neither the mux nor the display and drives an
++	 * LED from each of them, plus one more on lcd_data10.
++	 */
++	rhino_led_pins: rhino-led-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CLK, PIN_OUTPUT, MUX_MODE7)   /* gpio2_1,  rled2 */
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_OUTPUT, MUX_MODE7)    /* gpio0_4,  rled3 */
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_OUTPUT, MUX_MODE7) /* gpio0_12, rled4 */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA6, PIN_OUTPUT, MUX_MODE7)  /* gpio2_12, rled5 */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA3, PIN_OUTPUT, MUX_MODE7)  /* gpio2_9,  rled6 */
++			AM33XX_PADCONF(AM335X_PIN_LCD_HSYNC, PIN_OUTPUT, MUX_MODE7)  /* gpio2_23, rled7 */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA10, PIN_OUTPUT, MUX_MODE7) /* gpio2_16, rled8 */
++		>;
++	};
++};
++
++&aic3256 {
++	firmware-name = "rhino_sm2_normal.cfg";
++};
++
++&gpio0 {
++	gpio-line-names =
++		"",
++		"",
++		"",
++		"",
++		"rled3", /* 4 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"rled4", /* 12 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"switchin2", /* 22 */
++		"switchin0", /* 23 */
++		"",
++		"",
++		"switchin1", /* 26 */
++		"switchin3", /* 27 */
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++&gpio2 {
++	gpio-line-names =
++		"",
++		"rled2", /* 65, gpio2_1 */
++		"time_sync", /* 66, gpio2_2 */
++		"",
++		"",
++		"",
++		"auth_resetn", /* 70, gpio2_6 */
++		"",
++		"mute_out", /* 72, gpio2_8 */
++		"rled6", /* 73, gpio2_9 */
++		"dac_adc_reset", /* 74, gpio2_10 */
++		"ampstby", /* 75, gpio2_11 */
++		"rled5", /* 76, gpio2_12 */
++		"psm_disable", /* 77, gpio2_13 */
++		"",
++		"",
++		"rled8", /* 80, gpio2_16 */
++		"uledy", /* 81, gpio2_17 */
++		"",
++		"",
++		"",
++		"",
++		"dsp_reset", /* 86, gpio2_22 */
++		"rled7", /* 87, gpio2_23 */
++		"ampfault", /* 88, gpio2_24 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"";
++};
+diff --git a/arch/arm/boot/dts/ti/omap/sm2-common.dtsi b/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
+index 3164389f063f..56f2416e7ac0 100644
+--- a/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
+@@ -80,11 +80,23 @@ &am33xx_pinmux {
+ 			AM33XX_PADCONF(AM335X_PIN_ECAP0_IN_PWM0_OUT, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_sclk */
+ 			AM33XX_PADCONF(AM335X_PIN_UART0_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d0 (MOSI) */
+ 			AM33XX_PADCONF(AM335X_PIN_UART0_RTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d1 (MISO) */
+-			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_cs0, OLED */
+ 			AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_cs1, AIC3256 codec */
+ 		>;
+ 	};
+ 
++	/*
++	 * Chip select 0 addresses the OLED, which is a board fitting rather
++	 * than part of the module -- rhino has no display and drives an LED
++	 * from this ball instead.  So it is a group of its own, appended to
++	 * spi1's pinctrl-0 by the boards that do have a panel; claiming it
++	 * here would collide with theirs.
++	 */
++	spi1_cs0_pins: spi1-cs0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART1_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_cs0, OLED */
++		>;
++	};
++
+ 	mcasp0_pins: mcasp0-pins {
+ 		pinctrl-single,pins = <
+ 			AM33XX_PADCONF(AM335X_PIN_LCD_DATA13, PIN_INPUT_PULLDOWN, MUX_MODE3) /* mcasp0_fsr */
+diff --git a/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi b/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
+new file mode 100644
+index 000000000000..2e572c153585
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
+@@ -0,0 +1,431 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Board hardware shared by every SM2 speaker -- spotty (SoundTouch 20 Series
++ * III), mojo (SoundTouch 30 Series III) and rhino (SoundTouch 10).  All three
++ * are the same design around the same SM2 module and wire its audio path,
++ * keypad, IR receiver, Bluetooth HCI and status LEDs to the same balls, so all
++ * of that is here rather than repeated per board.
++ *
++ * This file pulls in libretouch-common.dtsi (SoC, DRAM, NAND, USB host port,
++ * UART3 console) and sm2-common.dtsi (the module's own pinmux, SPI1 bus, PMIC
++ * and WL18xx radio); a board .dts includes this one and adds what is left.
++ *
++ * What is left is what the boards disagree about.  spotty and mojo carry an
++ * OLED, an Ethernet port and the micro-USB/USB-A mux -- see
++ * spotty-mojo-common.dtsi.  rhino has none of the three and puts seven more
++ * LEDs on the balls they would have used -- see rhino-sm2.dts.  The miniDSP
++ * configuration is per board as well, so the codec node below deliberately
++ * carries no firmware-name and every board .dts supplies its own.
++ */
++
++#include "libretouch-common.dtsi"
++#include "sm2-common.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	sound {
++		compatible = "libretouch,sm2-audio";
++		mute-gpios = <&gpio2 8 GPIO_ACTIVE_LOW>;   /* mute_out, GPIO 72 */
++		dac-adc-reset-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>; /* dac_adc_reset, GPIO 74 */
++		psm-disable-gpios = <&gpio2 13 GPIO_ACTIVE_HIGH>; /* psm_disable, GPIO 77 */
++
++		cpu {
++			sound-dai = <&mcasp0>;
++		};
++
++		codec {
++			sound-dai = <&aic3256>;
++		};
++	};
++
++	pwm_white: pwm-white {
++		compatible = "ti,omap-dmtimer-pwm";
++		#pwm-cells = <3>;
++		ti,timers = <&timer4>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&timer4_pins>;
++	};
++
++	led-controller {
++		compatible = "pwm-leds";
++
++		uledw {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_WHITE>;
++			pwms = <&pwm_white 0 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++
++		uledy {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_YELLOW>;
++			pwms = <&ehrpwm1 1 4096000 0>;
++			max-brightness = <255>;
++			default-state = "off";
++		};
++	};
++
++	keypad {
++		compatible = "gpio-matrix-keypad";
++		pinctrl-names = "default";
++		pinctrl-0 = <&keypad_pins_default>;
++		debounce-delay-ms = <2>;
++		col-scan-delay-us = <100>;
++		drive-inactive-cols;
++		linux,no-autorepeat;
++
++		col-gpios = <&gpio1 28 GPIO_ACTIVE_HIGH  /* GPIO 60 = strobe0 */
++			     &gpio1 12 GPIO_ACTIVE_HIGH  /* GPIO 44 = strobe1 */
++			     &gpio1 13 GPIO_ACTIVE_HIGH>; /* GPIO 45 = strobe2 */
++
++		row-gpios = <&gpio0 23 GPIO_ACTIVE_LOW  /* GPIO 23 = switchin0 */
++			     &gpio0 26 GPIO_ACTIVE_LOW  /* GPIO 26 = switchin1 */
++			     &gpio0 22 GPIO_ACTIVE_LOW>; /* GPIO 22 = switchin2 */
++
++		linux,keymap = <
++			MATRIX_KEY(0, 0, KEY_VOLUMEUP)
++			MATRIX_KEY(1, 0, KEY_3)
++			/* KEY_POWER would shut down the system. */
++			MATRIX_KEY(2, 0, KEY_MODE)
++			MATRIX_KEY(0, 1, KEY_VOLUMEDOWN)
++			MATRIX_KEY(1, 1, KEY_2)
++			MATRIX_KEY(2, 1, KEY_1)
++			MATRIX_KEY(0, 2, KEY_6)
++			MATRIX_KEY(1, 2, KEY_5)
++			MATRIX_KEY(2, 2, KEY_4)
++		>;
++
++		wakeup-source;
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-names = "default";
++		pinctrl-0 = <&power_button_pins>;
++
++		aux {
++			label = "Aux";
++			gpios = <&gpio0 27 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_AUX>;
++			wakeup-source;
++		};
++	};
++
++};
++
++&am33xx_pinmux {
++
++	uart0_pins: uart0-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_UART0_RXD, PIN_INPUT_PULLUP, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_UART0_TXD, PIN_OUTPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	uart2_pins: uart2-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_I2C0_SDA, PIN_INPUT_PULLUP, MUX_MODE2)
++			AM33XX_PADCONF(AM335X_PIN_I2C0_SCL, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_SCLK, PIN_INPUT_PULLUP, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++		>;
++	};
++
++	timer4_pins: timer4-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR0, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++		>;
++	};
++
++	timer7_pins: timer7-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR1, PIN_OUTPUT_PULLDOWN, MUX_MODE4)
++		>;
++	};
++
++	keypad_pins_default: keypad_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD8, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD9, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD10, PIN_INPUT, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN1, PIN_OUTPUT_PULLUP, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD12, PIN_OUTPUT_PULLUP, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD13, PIN_OUTPUT_PULLUP, MUX_MODE7)
++		>;
++	};
++	led_pins: led-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++	led_pins_pwm: led-pins-pwm {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
++		>;
++	};
++
++	tscadc_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD15, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	gpio_pins_default: gpio_pins_default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA10, PIN_OUTPUT, MUX_MODE7)
++		>;
++	};
++
++	power_button_pins: power-button-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_AD11, PIN_INPUT, MUX_MODE7)
++		>;
++	};
++
++
++};
++
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_pins>;
++
++	status = "okay";
++
++	bluetooth {
++		compatible = "ti,wl1835-st";
++		enable-gpios = <&gpio1 31 GPIO_ACTIVE_HIGH>;
++		clocks = <&clk_32768_ck>;
++		clock-names = "ext_clock";
++
++		/* Optional: assign a specific Bluetooth device address. */
++		/*
++		 * nvmem-cells = <&bd_address>;
++		 * nvmem-cell-names = "bd-address";
++		 */
++	};
++};
++
++&uart0 {
++	compatible = "libretouch,ir";
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pins>;
++	clock-frequency = <48000000>;
++	bose,uart-poll-ms = <2>;
++	bose,frame-timeout-ms = <100>;
++	fifo-trigger-level = <0x1>;
++	wakeup-source;
++	status = "okay";
++
++	ir-key-standby {
++		label = "standby";
++		linux,code = <KEY_MODE>;
++		bose,pattern = /bits/ 8 <0x5d 0x77 0x5d 0xee 0x75>;
++	};
++
++	ir-key-aux {
++		label = "aux";
++		linux,code = <KEY_AUX>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0x77>;
++	};
++
++	ir-key-1 {
++		label = "1";
++		linux,code = <KEY_1>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0x77 0x77 0x77>;
++	};
++
++	ir-key-2 {
++		label = "2";
++		linux,code = <KEY_2>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0xd5>;
++	};
++
++	ir-key-3 {
++		label = "3";
++		linux,code = <KEY_3>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xd7 0x77 0x57>;
++	};
++
++	ir-key-4 {
++		label = "4";
++		linux,code = <KEY_4>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0x5d>;
++	};
++
++	ir-key-5 {
++		label = "5";
++		linux,code = <KEY_5>;
++		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0xd7>;
++	};
++
++	ir-key-6 {
++		label = "6";
++		linux,code = <KEY_6>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0x75 0x77 0xdd>;
++	};
++
++	ir-key-vol-up {
++		label = "vol_up";
++		linux,code = <KEY_VOLUMEUP>;
++		bose,pattern = /bits/ 8 <0x57 0xd5 0xae 0x77 0x77>;
++	};
++
++	ir-key-vol-down {
++		label = "vol_down";
++		linux,code = <KEY_VOLUMEDOWN>;
++		bose,pattern = /bits/ 8 <0x55 0xee 0x77 0x77 0x5d>;
++	};
++
++	ir-key-play-pause {
++		label = "play_pause";
++		linux,code = <KEY_PLAYPAUSE>;
++		bose,pattern = /bits/ 8 <0x75 0x77 0xdd 0xd5 0xae>;
++	};
++
++	ir-key-back {
++		label = "back";
++		linux,code = <KEY_PREVIOUSSONG>;
++		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xee>;
++	};
++
++	ir-key-forward {
++		label = "forward";
++		linux,code = <KEY_NEXTSONG>;
++		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xae>;
++	};
++
++	ir-key-thumbs-down {
++		label = "thumbs_down";
++		linux,code = <KEY_PROG1>;
++		bose,pattern = /bits/ 8 <0x5d 0x5d 0xd7 0xff 0xee 0xdd>;
++	};
++
++	ir-key-thumbs-up {
++		label = "thumbs_up";
++		linux,code = <KEY_PROG2>;
++		bose,pattern = /bits/ 8 <0x5d 0xd7 0x5d 0xff 0xee 0xd7>;
++	};
++};
++
++&spi1 {
++	aic3256: libretouch-aic3256@1 {
++		#sound-dai-cells = <0>;
++		compatible = "libretouch,aic3256";
++		reg = <0x01>;
++		spi-max-frequency = <3000000>;
++		spi-cpha;
++
++		reset-gpios = <&gpio2 22 GPIO_ACTIVE_LOW>; /* dsp_reset, GPIO 86 */
++	};
++};
++
++&mcasp0 {
++	#sound-dai-cells = <0>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mcasp0_pins>;
++	pinctrl-1 = <&mcasp0_pins_sleep>;
++
++	status = "okay";
++
++	op-mode = <0>;          /* MCASP_IIS_MODE */
++	/*
++	 * This board uses 2-slot TDM/I2S framing with slot count encoded by
++	 * AFSXCTL/AFSRCTL = 0x112/0x113 and active slot mask XTDM/RTDM = 0x3.
++	 * The McASP quirk code forces the matching 32-bit slot framing.
++	 */
++	tdm-slots = <2>;
++	/* serializers:
++	 *   AXR0: RX (capture from PCM1804 / codec ADC)
++	 *   AXR1: TX (playback to AK4384 / codec DAC)
++	 *   AXR2: RX (secondary capture — AUX passthrough)
++	 *   rest: inactive
++	 *
++	 * Note AXR2 is also listed in ti,pfunc below, which hands the pin to
++	 * the McASP-internal GPIO block: the serializer is configured for
++	 * receive but its pin is not a McASP pin, so nothing arrives on it.
++	 * It is kept that way because it is the state playback was proven
++	 * against.
++	 */
++	serial-dir = <
++		2  /* AXR0: RX */
++		1  /* AXR1: TX */
++		2  /* AXR2: RX */
++		0 0 0 0 0 0
++	>;
++	ti,keep-tx-active-for-capture;
++	/*
++	 * Pins this board does not wire to the McASP, handed to the
++	 * McASP-internal GPIO block: AXR2, AXR3, AMUTE and AHCLKR.
++	 */
++	ti,pfunc = <0x4200000c>;
++	dismod = <0>;
++	tx-num-evt = <32>;
++	rx-num-evt = <32>;
++};
++
++&mcasp1 {
++	#sound-dai-cells = <0>;
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&mcasp1_pins>;
++	pinctrl-1 = <&mcasp1_pins_sleep>;
++
++	status = "okay";
++
++	op-mode = <0>;          /* MCASP_IIS_MODE */
++	tdm-slots = <2>;
++	/* 4 serializers */
++	serial-dir = <  /* 0: INACTIVE, 1: TX, 2: RX */
++		0 0 1 2
++	>;
++	tx-num-evt = <32>;
++	rx-num-evt = <32>;
++};
++
++&gpio1 {
++	gpio-line-names =
++		"", /* 32, gpio1_0 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"strobe1", /* 44, gpio1_12 */
++		"strobe2", /* 45, gpio1_13 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"strobe0", /* 60, gpio1_28 */
++		"",
++		"wlan-en-regulator", /* 62, gpio1_30 */
++		"bt_enable"; /*63, gpio1_31 */
++};
++
++&epwmss1 {
++	status = "okay";
++};
++
++&ehrpwm1 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&led_pins_pwm>;
++};
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
+new file mode 100644
+index 000000000000..8606824b3ac0
+--- /dev/null
++++ b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
+@@ -0,0 +1,251 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * The board spotty (SoundTouch 20 Series III) and mojo (SoundTouch 30 Series
++ * III) share.  The two products differ in cabinet, drivers and amplifier, but
++ * from the SoC's side they are the same board: the same SM2 module, the same
++ * OLED on SPI1, the same Ethernet port, and the same micro-USB/USB-A mux.  The
++ * only thing either of them has to say for itself is its name and which
++ * miniDSP configuration the codec loads, so that is all their .dts files
++ * contain.
++ *
++ * sm2-speaker-common.dtsi, included below, carries what these two have in
++ * common with rhino as well -- audio, keypad, IR and the status LEDs.
++ */
++
++#include "sm2-speaker-common.dtsi"
++
++/ {
++	/* Display power rail, switched by a GPIO off the board's 3.3 V supply */
++	disp_3v3: oled-power {
++		compatible = "regulator-fixed";
++		regulator-name = "disp_3v3";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-boot-on;
++		pinctrl-names = "default";
++		pinctrl-0 = <&disp_pwr_pins>;
++		gpio = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* disp_pwr, GPIO 87 */
++		enable-active-high;
++	};
++};
++
++&am33xx_pinmux {
++
++	cpsw_default: cpsw-default-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_MII1_CRS, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD1, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_TXD0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE1)
++			AM33XX_PADCONF(AM335X_PIN_RMII1_REF_CLK, PIN_INPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
++	davinci_mdio_default: davinci-mdio-default-pins {
++		pinctrl-single,pins = <
++			/* MDIO */
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLUP | SLEWCTRL_FAST, MUX_MODE0)
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_OUTPUT_PULLUP, MUX_MODE0)
++		>;
++	};
++
++	davinci_mdio_sleep: davinci-mdio-sleep-pins {
++		pinctrl-single,pins = <
++			/* MDIO reset value */
++			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLDOWN, MUX_MODE7)
++			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_INPUT_PULLDOWN, MUX_MODE7)
++		>;
++	};
++
++	ssdspi_pins_default: ssdspi-pins-default {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA9, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_9, oled_reset */
++			AM33XX_PADCONF(AM335X_PIN_LCD_DATA12, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_12, oled_d_c */
++		>;
++	};
++
++	usb_mux_pins: usb-mux-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7) /* gpio2_1, microbdet */
++			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio0_4, microbsel */
++		>;
++	};
++
++};
++
++/*
++ * The micro-USB connector is routed through an external mux (select line
++ * "microbsel") instead of a fixed host or device port. "microbdet" reports
++ * which role is wanted: low means a USB peripheral (e.g. a USB drive) is
++ * present and the SoC should act as host.
++ */
++&usb0 {
++	pinctrl-0 = <&usb0_pins_default &usb_mux_pins>;
++	id-gpios = <&gpio2 1 GPIO_ACTIVE_LOW>;
++	mux-sel-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
++};
++
++&spi1 {
++	/* spi1_cs0 is the OLED's chip select and is muxed only where one is fitted. */
++	pinctrl-0 = <&spi1_pins &spi1_cs0_pins>;
++
++	oled: ssd1306@0 {
++		/*
++		 * The panel takes 0x15/0x75 column/row addressing and packs
++		 * two 4-bit pixels per byte -- the grayscale SSD132x protocol,
++		 * not the monochrome SSD1306 one, despite the node name.
++		 */
++		compatible = "solomon,ssd1327";
++		reg = <0>;
++		spi-max-frequency = <2000000>;
++		/* SPI mode 3 (CPOL=1, CPHA=1); use McSPI hardware chip select. */
++		spi-cpol;
++		spi-cpha;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&ssdspi_pins_default>;
++		reset-gpios = <&gpio2 9 GPIO_ACTIVE_LOW>;   /* oled_reset, GPIO 73 */
++		dc-gpios = <&gpio2 12 GPIO_ACTIVE_HIGH>;    /* oled_d_c, GPIO 76 */
++
++		vcc-supply = <&disp_3v3>;
++
++		solomon,width = <128>;
++		solomon,height = <96>;
++		solomon,com-offset = <32>;
++		solomon,page-offset = <0>;
++		/* Keep the bootloader image visible until Linux first updates the panel. */
++		solomon,keep-boot-image;
++
++		/*
++		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
++		 * these DT properties entirely and hardcoded the SET_PHASE_LENGTH
++		 * register to 0x55 and SET_CLOCK_FREQ to 0x01 for all SSD132x parts
++		 * (drivers/gpu/drm/solomon/ssd130x.c). That's now fixed so these
++		 * properties actually reach the panel.
++		 *
++		 * Values below reproduce the old hardcoded bytes exactly (0x55 and
++		 * 0x01), so this change is DT-plumbing only - no behavior change yet:
++		 *   - dclk-div=2, dclk-frq=0  -> clock byte 0x01
++		 *   - prechargep1=5, prechargep2=5 -> phase-length byte 0x55
++		 *
++		 * Phase 1 is the panel's internal "reset" period before each row's
++		 * first pre-charge, measured in DCLKs. Every real-world SSD1327/
++		 * SSD1325 init sequence we found (u8g2's u8x8_d_ssd1327.c across
++		 * several panels incl. a 96-row one, and Adafruit's SSD1327 library)
++		 * uses Phase 1 = 1, vs. this driver's Phase 1 = 5 here. A longer
++		 * reset period leaves less of each row's fixed DCLK budget for the
++		 * actual pre-charge/drive phases, which is a plausible cause of
++		 * static-image flicker on this panel. Worth trying prechargep1 = 1
++		 * (byte 0x15) as the next experiment once this plumbing is verified.
++		 */
++		solomon,prechargep1 = <5>;
++		solomon,prechargep2 = <5>;
++		solomon,dclk-div = <2>;
++		solomon,dclk-frq = <0>;
++
++		status = "okay";
++	};
++};
++
++&mac_sw {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&cpsw_default>;
++	/*pinctrl-1 = <&cpsw_sleep>;*/
++	status = "okay";
++};
++
++&davinci_mdio_sw {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&davinci_mdio_default>;
++	pinctrl-1 = <&davinci_mdio_sleep>;
++
++	ethphy0: ethernet-phy@0 {
++		reg = <0>;
++	};
++};
++
++&cpsw_port1 {
++	phy-handle = <&ethphy0>;
++	phy-mode = "rmii";
++	ti,dual-emac-pvid = <1>;
++};
++
++&cpsw_port2 {
++	 status = "disabled";
++};
++
++&gpio0 {
++	gpio-line-names =
++		"",
++		"",
++		"",
++		"",
++		"microbsel", /* 4 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"oled_ce", /* 12 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"switchin2", /* 22 */
++		"switchin0", /* 23 */
++		"",
++		"",
++		"switchin1", /* 26 */
++		"switchin3", /* 27 */
++		"",
++		"",
++		"",
++		"",
++		"";
++};
++
++&gpio2 {
++	gpio-line-names =
++		"",
++		"microbdet", /* 65, gpio2_1 */
++		"time_sync", /* 66, gpio2_2 */
++		"",
++		"",
++		"",
++		"auth_resetn", /* 70, gpio2_6 */
++		"",
++		"mute_out", /* 72, gpio2_8 */
++		"oled_reset", /* 73, gpio2_9 */
++		"dac_adc_reset", /* 74, gpio2_10 */
++		"ampstby", /* 75, gpio2_11 */
++		"oled_d_c", /* 76, gpio2_12 */
++		"psm_disable", /* 77, gpio2_13 */
++		"",
++		"",
++		"",
++		"uledy", /* 81, gpio2_17 */
++		"",
++		"",
++		"",
++		"",
++		"dsp_reset", /* 86, gpio2_22 */
++		"disp_pwr", /* 87, gpio2_23 */
++		"ampfault", /* 88, gpio2_24 */
++		"",
++		"",
++		"",
++		"",
++		"",
++		"",
++		"";
++};
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+index 0dd46f1eebd1..e1c97a105ab1 100644
+--- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
++++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
+@@ -2,649 +2,21 @@
+ /dts-v1/;
+ 
+ /*
+- * SoC, DRAM, NAND, USB host and the UART3 console come from
+- * libretouch-common.dtsi; the SM2 module's own pinmux, AIC3256/SPI1 bus, ncp6922
+- * PMIC and WL18xx WiFi/BT come from sm2-common.dtsi (shared with every other
+- * SM2 board).  Only spotty's own peripherals (keypad, LEDs, IR, ethernet,
+- * OLED/codec config) are below.
++ * Bose SoundTouch 20 Series III.
++ *
++ * The board is described by spotty-mojo-common.dtsi, which mojo (SoundTouch 30
++ * Series III) uses as well: the two products are the same board.  What is left
++ * for this file is the board's name and the miniDSP configuration its codec
++ * loads.
+  */
+-#include "libretouch-common.dtsi"
+-#include "sm2-common.dtsi"
+-#include <dt-bindings/input/input.h>
+-#include <dt-bindings/gpio/gpio.h>
+-#include <dt-bindings/leds/common.h>
++
++#include "spotty-mojo-common.dtsi"
+ 
+ / {
+ 	model = "Bose Soundtouch 20 (spotty_sm2)";
+ 	compatible = "libretouch,sm2", "libretouch,spotty_sm2", "ti,am33xx";
+-
+-	sound {
+-		compatible = "libretouch,sm2-audio";
+-		mute-gpios = <&gpio2 8 GPIO_ACTIVE_LOW>;   /* mute_out, GPIO 72 */
+-		dac-adc-reset-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>; /* dac_adc_reset, GPIO 74 */
+-		psm-disable-gpios = <&gpio2 13 GPIO_ACTIVE_HIGH>; /* psm_disable, GPIO 77 */
+-
+-		cpu {
+-			sound-dai = <&mcasp0>;
+-		};
+-
+-		codec {
+-			sound-dai = <&aic3256>;
+-		};
+-	};
+-
+-	/* Display power rail, switched by a GPIO off the board's 3.3 V supply */
+-	disp_3v3: oled-power {
+-		compatible = "regulator-fixed";
+-		regulator-name = "disp_3v3";
+-		regulator-min-microvolt = <3300000>;
+-		regulator-max-microvolt = <3300000>;
+-		regulator-boot-on;
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&disp_pwr_pins>;
+-		gpio = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* disp_pwr, GPIO 87 */
+-		enable-active-high;
+-	};
+-
+-	pwm_white: pwm-white {
+-		compatible = "ti,omap-dmtimer-pwm";
+-		#pwm-cells = <3>;
+-		ti,timers = <&timer4>;
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&timer4_pins>;
+-	};
+-
+-	led-controller {
+-		compatible = "pwm-leds";
+-
+-		uledw {
+-			function = LED_FUNCTION_STATUS;
+-			color = <LED_COLOR_ID_WHITE>;
+-			pwms = <&pwm_white 0 4096000 0>;
+-			max-brightness = <255>;
+-			default-state = "off";
+-		};
+-
+-		uledy {
+-			function = LED_FUNCTION_STATUS;
+-			color = <LED_COLOR_ID_YELLOW>;
+-			pwms = <&ehrpwm1 1 4096000 0>;
+-			max-brightness = <255>;
+-			default-state = "off";
+-		};
+-	};
+-
+-	keypad {
+-		compatible = "gpio-matrix-keypad";
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&keypad_pins_default>;
+-		debounce-delay-ms = <2>;
+-		col-scan-delay-us = <100>;
+-		drive-inactive-cols;
+-		linux,no-autorepeat;
+-
+-		col-gpios = <&gpio1 28 GPIO_ACTIVE_HIGH  /* GPIO 60 = strobe0 */
+-			     &gpio1 12 GPIO_ACTIVE_HIGH  /* GPIO 44 = strobe1 */
+-			     &gpio1 13 GPIO_ACTIVE_HIGH>; /* GPIO 45 = strobe2 */
+-
+-		row-gpios = <&gpio0 23 GPIO_ACTIVE_LOW  /* GPIO 23 = switchin0 */
+-			     &gpio0 26 GPIO_ACTIVE_LOW  /* GPIO 26 = switchin1 */
+-			     &gpio0 22 GPIO_ACTIVE_LOW>; /* GPIO 22 = switchin2 */
+-
+-		linux,keymap = <
+-			MATRIX_KEY(0, 0, KEY_VOLUMEUP)
+-			MATRIX_KEY(1, 0, KEY_3)
+-			/* KEY_POWER would shut down the system. */
+-			MATRIX_KEY(2, 0, KEY_MODE)
+-			MATRIX_KEY(0, 1, KEY_VOLUMEDOWN)
+-			MATRIX_KEY(1, 1, KEY_2)
+-			MATRIX_KEY(2, 1, KEY_1)
+-			MATRIX_KEY(0, 2, KEY_6)
+-			MATRIX_KEY(1, 2, KEY_5)
+-			MATRIX_KEY(2, 2, KEY_4)
+-		>;
+-
+-		wakeup-source;
+-	};
+-
+-	gpio-keys {
+-		compatible = "gpio-keys";
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&power_button_pins>;
+-
+-		aux {
+-			label = "Aux";
+-			gpios = <&gpio0 27 GPIO_ACTIVE_LOW>;
+-			linux,code = <KEY_AUX>;
+-			wakeup-source;
+-		};
+-	};
+-
+-};
+-
+-&am33xx_pinmux {
+-
+-	uart0_pins: uart0-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_UART0_RXD, PIN_INPUT_PULLUP, MUX_MODE0)
+-			AM33XX_PADCONF(AM335X_PIN_UART0_TXD, PIN_OUTPUT_PULLDOWN, MUX_MODE0)
+-		>;
+-	};
+-
+-	uart2_pins: uart2-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_I2C0_SDA, PIN_INPUT_PULLUP, MUX_MODE2)
+-			AM33XX_PADCONF(AM335X_PIN_I2C0_SCL, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
+-			AM33XX_PADCONF(AM335X_PIN_SPI0_SCLK, PIN_INPUT_PULLUP, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
+-		>;
+-	};
+-
+-	timer4_pins: timer4-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR0, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
+-		>;
+-	};
+-
+-	timer7_pins: timer7-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_XDMA_EVENT_INTR1, PIN_OUTPUT_PULLDOWN, MUX_MODE4)
+-		>;
+-	};
+-
+-	cpsw_default: cpsw-default-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_MII1_CRS, PIN_INPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RX_ER, PIN_INPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_TX_EN, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_TXD1, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_TXD0, PIN_OUTPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RXD1, PIN_INPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE1)
+-			AM33XX_PADCONF(AM335X_PIN_RMII1_REF_CLK, PIN_INPUT_PULLDOWN, MUX_MODE0)
+-		>;
+-	};
+-
+-	davinci_mdio_default: davinci-mdio-default-pins {
+-		pinctrl-single,pins = <
+-			/* MDIO */
+-			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLUP | SLEWCTRL_FAST, MUX_MODE0)
+-			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_OUTPUT_PULLUP, MUX_MODE0)
+-		>;
+-	};
+-
+-	davinci_mdio_sleep: davinci-mdio-sleep-pins {
+-		pinctrl-single,pins = <
+-			/* MDIO reset value */
+-			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_INPUT_PULLDOWN, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_MDC, PIN_INPUT_PULLDOWN, MUX_MODE7)
+-		>;
+-	};
+-
+-	keypad_pins_default: keypad_pins_default {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD8, PIN_INPUT, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD9, PIN_INPUT, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD10, PIN_INPUT, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_BEN1, PIN_OUTPUT_PULLUP, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD12, PIN_OUTPUT_PULLUP, MUX_MODE7)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD13, PIN_OUTPUT_PULLUP, MUX_MODE7)
+-		>;
+-	};
+-	led_pins: led-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
+-		>;
+-	};
+-	led_pins_pwm: led-pins-pwm {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_LCD_DATA11, PIN_OUTPUT_PULLDOWN, MUX_MODE2)
+-		>;
+-	};
+-	ssdspi_pins_default: ssdspi-pins-default {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_LCD_DATA9, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_9, oled_reset */
+-			AM33XX_PADCONF(AM335X_PIN_LCD_DATA12, PIN_OUTPUT_PULLUP, MUX_MODE7) /* gpio2_12, oled_d_c */
+-		>;
+-	};
+-
+-	tscadc_pins_default {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD15, PIN_OUTPUT_PULLDOWN, MUX_MODE7)
+-		>;
+-	};
+-
+-	gpio_pins_default: gpio_pins_default {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_LCD_DATA10, PIN_OUTPUT, MUX_MODE7)
+-		>;
+-	};
+-
+-	gpiodev_spotty_default: gpiodev_spotty_default {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_CLK, PIN_INPUT_PULLDOWN, MUX_MODE7) /* gpio2_1, microbdet */
+-			AM33XX_PADCONF(AM335X_PIN_SPI0_D1, PIN_OUTPUT_PULLDOWN, MUX_MODE7) /* gpio0_4, microbsel */
+-		>;
+-	};
+-
+-	power_button_pins: power-button-pins {
+-		pinctrl-single,pins = <
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_AD11, PIN_INPUT, MUX_MODE7)
+-		>;
+-	};
+-
+-
+-};
+-
+-/*
+- * The micro-USB connector is routed through an external mux (select line
+- * "microbsel") instead of a fixed host or device port. "microbdet" reports
+- * which role is wanted: low means a USB peripheral (e.g. a USB drive) is
+- * present and the SoC should act as host.
+- */
+-&usb0 {
+-	pinctrl-0 = <&usb0_pins_default &gpiodev_spotty_default>;
+-	id-gpios = <&gpio2 1 GPIO_ACTIVE_LOW>;
+-	mux-sel-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+-};
+-
+-&uart2 {
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&uart2_pins>;
+-
+-	status = "okay";
+-
+-	bluetooth {
+-		compatible = "ti,wl1835-st";
+-		enable-gpios = <&gpio1 31 GPIO_ACTIVE_HIGH>;
+-		clocks = <&clk_32768_ck>;
+-		clock-names = "ext_clock";
+-
+-		/* Optional: assign a specific Bluetooth device address. */
+-		/*
+-		 * nvmem-cells = <&bd_address>;
+-		 * nvmem-cell-names = "bd-address";
+-		 */
+-	};
+-};
+-
+-&uart0 {
+-	compatible = "libretouch,ir";
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&uart0_pins>;
+-	clock-frequency = <48000000>;
+-	bose,uart-poll-ms = <2>;
+-	bose,frame-timeout-ms = <100>;
+-	fifo-trigger-level = <0x1>;
+-	wakeup-source;
+-	status = "okay";
+-
+-	ir-key-standby {
+-		label = "standby";
+-		linux,code = <KEY_MODE>;
+-		bose,pattern = /bits/ 8 <0x5d 0x77 0x5d 0xee 0x75>;
+-	};
+-
+-	ir-key-aux {
+-		label = "aux";
+-		linux,code = <KEY_AUX>;
+-		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0x77>;
+-	};
+-
+-	ir-key-1 {
+-		label = "1";
+-		linux,code = <KEY_1>;
+-		bose,pattern = /bits/ 8 <0x55 0xae 0x77 0x77 0x77>;
+-	};
+-
+-	ir-key-2 {
+-		label = "2";
+-		linux,code = <KEY_2>;
+-		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0xd5>;
+-	};
+-
+-	ir-key-3 {
+-		label = "3";
+-		linux,code = <KEY_3>;
+-		bose,pattern = /bits/ 8 <0x55 0xae 0xd7 0x77 0x57>;
+-	};
+-
+-	ir-key-4 {
+-		label = "4";
+-		linux,code = <KEY_4>;
+-		bose,pattern = /bits/ 8 <0x55 0xee 0xd7 0x77 0x5d>;
+-	};
+-
+-	ir-key-5 {
+-		label = "5";
+-		linux,code = <KEY_5>;
+-		bose,pattern = /bits/ 8 <0x55 0xae 0xdd 0x77 0xd7>;
+-	};
+-
+-	ir-key-6 {
+-		label = "6";
+-		linux,code = <KEY_6>;
+-		bose,pattern = /bits/ 8 <0x55 0xee 0x75 0x77 0xdd>;
+-	};
+-
+-	ir-key-vol-up {
+-		label = "vol_up";
+-		linux,code = <KEY_VOLUMEUP>;
+-		bose,pattern = /bits/ 8 <0x57 0xd5 0xae 0x77 0x77>;
+-	};
+-
+-	ir-key-vol-down {
+-		label = "vol_down";
+-		linux,code = <KEY_VOLUMEDOWN>;
+-		bose,pattern = /bits/ 8 <0x55 0xee 0x77 0x77 0x5d>;
+-	};
+-
+-	ir-key-play-pause {
+-		label = "play_pause";
+-		linux,code = <KEY_PLAYPAUSE>;
+-		bose,pattern = /bits/ 8 <0x75 0x77 0xdd 0xd5 0xae>;
+-	};
+-
+-	ir-key-back {
+-		label = "back";
+-		linux,code = <KEY_PREVIOUSSONG>;
+-		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xee>;
+-	};
+-
+-	ir-key-forward {
+-		label = "forward";
+-		linux,code = <KEY_NEXTSONG>;
+-		bose,pattern = /bits/ 8 <0x57 0x77 0x75 0xd5 0xae>;
+-	};
+-
+-	ir-key-thumbs-down {
+-		label = "thumbs_down";
+-		linux,code = <KEY_PROG1>;
+-		bose,pattern = /bits/ 8 <0x5d 0x5d 0xd7 0xff 0xee 0xdd>;
+-	};
+-
+-	ir-key-thumbs-up {
+-		label = "thumbs_up";
+-		linux,code = <KEY_PROG2>;
+-		bose,pattern = /bits/ 8 <0x5d 0xd7 0x5d 0xff 0xee 0xd7>;
+-	};
+-};
+-
+-&spi1 {
+-	oled: ssd1306@0 {
+-		/*
+-		 * The Bose ssdspi path uses 0x15/0x75 addressing and packs
+-		 * two 4-bit pixels per byte, which matches the grayscale
+-		 * SSD132x family much better than the monochrome SSD1306 path.
+-		 */
+-		compatible = "solomon,ssd1327";
+-		reg = <0>;
+-		spi-max-frequency = <2000000>;
+-		/* SPI mode 3 (CPOL=1, CPHA=1); use McSPI hardware chip select. */
+-		spi-cpol;
+-		spi-cpha;
+-
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&ssdspi_pins_default>;
+-		reset-gpios = <&gpio2 9 GPIO_ACTIVE_LOW>;   /* oled_reset, GPIO 73 */
+-		dc-gpios = <&gpio2 12 GPIO_ACTIVE_HIGH>;    /* oled_d_c, GPIO 76 */
+-
+-		vcc-supply = <&disp_3v3>;
+-
+-		solomon,width = <128>;
+-		solomon,height = <96>;
+-		solomon,com-offset = <32>;
+-		solomon,page-offset = <0>;
+-		/* Keep the bootloader image visible until Linux first updates the panel. */
+-		solomon,keep-boot-image;
+-
+-		/*
+-		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
+-		 * these DT properties entirely and hardcoded the SET_PHASE_LENGTH
+-		 * register to 0x55 and SET_CLOCK_FREQ to 0x01 for all SSD132x parts
+-		 * (drivers/gpu/drm/solomon/ssd130x.c). That's now fixed so these
+-		 * properties actually reach the panel.
+-		 *
+-		 * Values below reproduce the old hardcoded bytes exactly (0x55 and
+-		 * 0x01), so this change is DT-plumbing only - no behavior change yet:
+-		 *   - dclk-div=2, dclk-frq=0  -> clock byte 0x01
+-		 *   - prechargep1=5, prechargep2=5 -> phase-length byte 0x55
+-		 *
+-		 * Phase 1 is the panel's internal "reset" period before each row's
+-		 * first pre-charge, measured in DCLKs. Every real-world SSD1327/
+-		 * SSD1325 init sequence we found (u8g2's u8x8_d_ssd1327.c across
+-		 * several panels incl. a 96-row one, and Adafruit's SSD1327 library)
+-		 * uses Phase 1 = 1, vs. this driver's Phase 1 = 5 here. A longer
+-		 * reset period leaves less of each row's fixed DCLK budget for the
+-		 * actual pre-charge/drive phases, which is a plausible cause of
+-		 * static-image flicker on this panel. Worth trying prechargep1 = 1
+-		 * (byte 0x15) as the next experiment once this plumbing is verified.
+-		 */
+-		solomon,prechargep1 = <5>;
+-		solomon,prechargep2 = <5>;
+-		solomon,dclk-div = <2>;
+-		solomon,dclk-frq = <0>;
+-
+-		status = "okay";
+-	};
+-
+-	aic3256: libretouch-aic3256@1 {
+-		#sound-dai-cells = <0>;
+-		compatible = "libretouch,aic3256";
+-		reg = <0x01>;
+-		spi-max-frequency = <3000000>;
+-		spi-cpha;
+-
+-		firmware-name = "spotty_sm2_normal.cfg";
+-
+-		reset-gpios = <&gpio2 22 GPIO_ACTIVE_LOW>; /* dsp_reset, GPIO 86 */
+-	};
+-};
+-
+-&mcasp0 {
+-	#sound-dai-cells = <0>;
+-	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&mcasp0_pins>;
+-	pinctrl-1 = <&mcasp0_pins_sleep>;
+-
+-	status = "okay";
+-
+-	op-mode = <0>;          /* MCASP_IIS_MODE */
+-	/*
+-	 * This board uses 2-slot TDM/I2S framing with slot count encoded by
+-	 * AFSXCTL/AFSRCTL = 0x112/0x113 and active slot mask XTDM/RTDM = 0x3.
+-	 * The McASP quirk code forces the matching 32-bit slot framing.
+-	 */
+-	tdm-slots = <2>;
+-	/* serializers:
+-	 *   AXR0: RX (capture from PCM1804 / codec ADC)
+-	 *   AXR1: TX (playback to AK4384 / codec DAC)
+-	 *   AXR2: RX (secondary capture — AUX passthrough)
+-	 *   rest: inactive
+-	 *
+-	 * Note AXR2 is also listed in ti,pfunc below, which hands the pin to
+-	 * the McASP-internal GPIO block: the serializer is configured for
+-	 * receive but its pin is not a McASP pin, so nothing arrives on it.
+-	 * It is kept that way because it is the state playback was proven
+-	 * against.
+-	 */
+-	serial-dir = <
+-		2  /* AXR0: RX */
+-		1  /* AXR1: TX */
+-		2  /* AXR2: RX */
+-		0 0 0 0 0 0
+-	>;
+-	ti,keep-tx-active-for-capture;
+-	/*
+-	 * Pins this board does not wire to the McASP, handed to the
+-	 * McASP-internal GPIO block: AXR2, AXR3, AMUTE and AHCLKR.
+-	 */
+-	ti,pfunc = <0x4200000c>;
+-	dismod = <0>;
+-	tx-num-evt = <32>;
+-	rx-num-evt = <32>;
+-};
+-
+-&mcasp1 {
+-	#sound-dai-cells = <0>;
+-	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&mcasp1_pins>;
+-	pinctrl-1 = <&mcasp1_pins_sleep>;
+-
+-	status = "okay";
+-
+-	op-mode = <0>;          /* MCASP_IIS_MODE */
+-	tdm-slots = <2>;
+-	/* 4 serializers */
+-	serial-dir = <  /* 0: INACTIVE, 1: TX, 2: RX */
+-		0 0 1 2
+-	>;
+-	tx-num-evt = <32>;
+-	rx-num-evt = <32>;
+-};
+-
+-&mac_sw {
+-	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&cpsw_default>;
+-	/*pinctrl-1 = <&cpsw_sleep>;*/
+-	status = "okay";
+-};
+-
+-&davinci_mdio_sw {
+-	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&davinci_mdio_default>;
+-	pinctrl-1 = <&davinci_mdio_sleep>;
+-
+-	ethphy0: ethernet-phy@0 {
+-		reg = <0>;
+-	};
+-};
+-
+-&cpsw_port1 {
+-	phy-handle = <&ethphy0>;
+-	phy-mode = "rmii";
+-	ti,dual-emac-pvid = <1>;
+-};
+-
+-&cpsw_port2 {
+-	 status = "disabled";
+-};
+-
+-&gpio0 {
+-	gpio-line-names =
+-		"",
+-		"",
+-		"",
+-		"",
+-		"microbsel", /* 4 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"oled_ce", /* 12 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"switchin2", /* 22 */
+-		"switchin0", /* 23 */
+-		"",
+-		"",
+-		"switchin1", /* 26 */
+-		"switchin3", /* 27 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"";
+-};
+-
+-&gpio1 {
+-	gpio-line-names =
+-		"", /* 32, gpio1_0 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"strobe1", /* 44, gpio1_12 */
+-		"strobe2", /* 45, gpio1_13 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"strobe0", /* 60, gpio1_28 */
+-		"",
+-		"wlan-en-regulator", /* 62, gpio1_30 */
+-		"bt_enable"; /*63, gpio1_31 */
+-};
+-
+-&gpio2 {
+-	gpio-line-names =
+-		"",
+-		"microbdet", /* 65, gpio2_1 */
+-		"time_sync", /* 66, gpio2_2 */
+-		"",
+-		"",
+-		"",
+-		"auth_resetn", /* 70, gpio2_6 */
+-		"",
+-		"mute_out", /* 72, gpio2_8 */
+-		"oled_reset", /* 73, gpio2_9 */
+-		"dac_adc_reset", /* 74, gpio2_10 */
+-		"ampstby", /* 75, gpio2_11 */
+-		"oled_d_c", /* 76, gpio2_12 */
+-		"psm_disable", /* 77, gpio2_13 */
+-		"",
+-		"",
+-		"",
+-		"uledy", /* 81, gpio2_17 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"dsp_reset", /* 86, gpio2_22 */
+-		"disp_pwr", /* 87, gpio2_23 */
+-		"ampfault", /* 88, gpio2_24 */
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"",
+-		"";
+-};
+-
+-&epwmss1 {
+-	status = "okay";
+ };
+ 
+-&ehrpwm1 {
+-	status = "okay";
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&led_pins_pwm>;
++&aic3256 {
++	firmware-name = "spotty_sm2_normal.cfg";
+ };
