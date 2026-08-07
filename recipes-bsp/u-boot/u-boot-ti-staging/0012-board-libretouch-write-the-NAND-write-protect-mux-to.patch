@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 7 Aug 2026 22:40:00 +0000
+Subject: [PATCH] board: libretouch: write the NAND write-protect mux to the
+ right pad
+
+CONF_GPMC_WPN was defined as 0x44e10878, which is conf_gpmc_be1n.
+conf_gpmc_wpn is one register lower, at 0x44e10874: gpmc_wpn is index 29 in
+struct pad_signals, so PAD_CTRL_BASE + 29 * 4 = 0x874.  So the function
+muxed an unrelated ball and left the pad it meant to claim alone.
+
+It went unnoticed because the pad already happened to be in mode 7 -- the
+SPL's nand_pin_mux[] puts it there with OFFSET(gpmc_wpn), which is correct
+-- so reading conf_gpmc_wpn back showed what was expected and the GPIO
+writes went to the intended pin either way.
+
+Point the define at conf_gpmc_wpn.  No functional change on an SM2 module,
+which does not route WP# to the SoC at all, but the write-protect helper now
+does what it says on a module that does.
+
+While here, replace the open question in the comment: the ball carries the
+WiLink's out-of-band interrupt on SM2, which is why it never followed the
+GPIO and why "nand erase" completed regardless.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+--- a/board/libretouch/am335x/board.c
++++ b/board/libretouch/am335x/board.c
+@@ -175,14 +175,12 @@
+  * Driven with the registers rather than the GPIO uclass because this also has
+  * to work before the driver model is up.
+  *
+- * NOT EFFECTIVE ON spotty_sm2, and do not rely on it anywhere until it has
+- * been checked on the board in question.  With the pad in mode 7 (verified,
+- * conf_gpmc_wpn reads 0x17), the GPIO output enabled and the bit driven low,
+- * "nand erase" still completes -- and gpio0_31 does not read back the level it
+- * is being driven to, so the ball does not appear to follow the GPIO at all.
+- * Either WP# is not routed to it on this board or it is strapped.  The code is
+- * kept because it is right for a board that does route it, and because it
+- * costs nothing; the caller must not assume the flash is actually protected.
++ * Has no effect on an SM2 module: that module spends this ball on the WiLink's
++ * out-of-band interrupt instead, so WP# never reaches the SoC there.  The pin
++ * does not follow the GPIO -- it is being driven by the radio -- and "nand
++ * erase" completes whatever it is set to.  The code is kept because it is right
++ * for a module that does route WP#, and because it costs nothing; the caller
++ * must not assume the flash is actually protected.
+  */
+ #define GPIO0_BASE		0x44e07000
+ #define GPIO_OE			0x134
+@@ -191,7 +189,7 @@
+ #define NAND_WP_GPIO		BIT(31)		/* gpio0_31 */
+ 
+ /* conf_gpmc_wpn, control module pad registers.  Mode 7 is the GPIO. */
+-#define CONF_GPMC_WPN		0x44e10878
++#define CONF_GPMC_WPN		0x44e10874
+ #define CONF_GPMC_WPN_GPIO	(MODE(7) | PULLUP_EN)
+ 
+ void libretouch_nand_write_protect(bool protect)
+-- 
+2.43.0
+
