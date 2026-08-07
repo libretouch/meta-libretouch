@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 7 Aug 2026 19:30:00 +0000
+Subject: [PATCH] ARM: dts: ti: stop claiming GPMC_WPN for NAND on SM2
+
+The shared NAND pin group muxes GPMC_WPN, so the GPMC takes that pad on
+every board.  On SM2 the pad is not NAND write protect at all: it is the
+WiLink's out-of-band interrupt, gpio0_31, which is exactly what wl12xx_pins
+claims for mmc1 and what the wlcore@0 node names as its interrupt.  A pad
+can be claimed once, so mmc1 loses:
+
+  pinctrl-single 44e10800.pinmux: pin PIN29 already requested by 50000000.gpmc; cannot claim for 48060000.mmc
+  pinctrl-single 44e10800.pinmux: error -EINVAL: pin-29 (48060000.mmc)
+  sdhci-omap 48060000.mmc: Error applying setting, reverse things back
+
+sdhci-omap therefore fails to probe, no MMC host is registered, the SDIO
+card is never enumerated and wl18xx/wlcore_sdio sit loaded but idle with no
+wlan interface.  This stayed hidden while the host driver was omap_hsmmc,
+which does not bind "ti,am335-sdhci" and so never probed the node -- and so
+never asked for its pins.
+
+Only SCM routes NAND write protect to this ball, so drop GPMC_WPN from the
+group shared by both module families and add it back in scm-common.dtsi,
+for the module that owns it.
+
+Nothing on SM2 needs it: omap-gpmc disables write protect for every NAND
+child regardless of the mux, and U-Boot already found that driving gpio0_31
+on spotty_sm2 protects nothing (see libretouch_nand_write_protect()).
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+--- a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
+@@ -90,6 +90,18 @@
+ 	 * the mainboard, not through the swappable SM2/SCM module connector,
+ 	 * so unlike every other pin group here it really is identical on
+ 	 * both module families.
++	 *
++	 * GPMC_WPN is the exception, and so is absent below: that ball does
++	 * cross the module connector, and only SCM spends it on NAND write
++	 * protect.  SM2 gives it to the WiLink's out-of-band interrupt
++	 * instead (gpio0_31 -- see wl12xx_pins in sm2-common.dtsi and the
++	 * wlcore@0 interrupt in spotty-sm2.dts), and a pad can be claimed by
++	 * one device only.  scm-common.dtsi appends it to this controller's
++	 * default state for the module that owns it.
++	 *
++	 * Write protect ends up deasserted on both regardless of the mux:
++	 * omap-gpmc turns it off for every NAND child (gpmc_configure(
++	 * GPMC_CONFIG_WP, 0) in gpmc_probe_generic_child()).
+ 	 */
+ 	nandflash_pins_s0: nandflash-s0-pins {
+ 		pinctrl-single,pins = <
+@@ -102,7 +114,6 @@
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_AD6, PIN_INPUT_PULLUP, MUX_MODE0)
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_AD7, PIN_INPUT_PULLUP, MUX_MODE0)
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_WAIT0, PIN_INPUT_PULLDOWN, MUX_MODE0)
+-			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT_PULLDOWN, MUX_MODE0)
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN0, PIN_OUTPUT, MUX_MODE0)
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_ADVN_ALE, PIN_OUTPUT, MUX_MODE0)
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_OEN_REN, PIN_OUTPUT, MUX_MODE0)
+--- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+@@ -3,7 +3,7 @@
+ /*
+  * Hardware shared by every Common Module (SCM) board: the pinmux
+  * entries for the signals libretouch-common.dtsi's shared nodes reference
+- * (uart3_pins, usb0_pins_default -- NAND's pins turned out identical on
++ * (uart3_pins, usb0_pins_default -- NAND's own signals are identical on
+  * both module families, so those live in libretouch-common.dtsi itself), plus
+  * the peripherals that are part of the SCM module itself rather than any
+  * individual board -- the AIC3256 codec's SPI0 bus (shared with the
+@@ -26,9 +26,11 @@
+  * AM3358, so the pin register values here are specific to SCM and are not
+  * reused from SM2. NAND is the one exception (see libretouch-common.dtsi): it's
+  * wired straight to the GPMC controller's dedicated pins on the mainboard
+- * rather than through the module connector, so it's identical on both.  Must
+- * be included together with libretouch-common.dtsi.  Board-specific children
+- * (which codec .cfg, keypad/LED wiring) belong in the board .dts.
++ * rather than through the module connector, so it's identical on both -- bar
++ * write protect, which does cross the connector and which only SCM spends a
++ * ball on, so that one pin is added back here.  Must be included together with
++ * libretouch-common.dtsi.  Board-specific children (which codec .cfg,
++ * keypad/LED wiring) belong in the board .dts.
+  */
+ 
+ &am33xx_pinmux {
+@@ -86,10 +88,23 @@
+ 	};
+ 
+ 	/*
+-	 * NAND's default-state pins (nandflash_pins_s0) turned out identical
+-	 * to SM2's once SM2 also muxed GPMC_WPN, so that group now lives in
+-	 * libretouch-common.dtsi instead of being duplicated here.
++	 * NAND's own signals are mainboard wiring, identical on both module
++	 * families, so their default-state group (nandflash_pins_s0) lives in
++	 * libretouch-common.dtsi rather than being duplicated here.
++	 *
++	 * Write protect is the one NAND signal that is not: WP# reaches the
++	 * SoC through the module connector, and only SCM spends the ball on
++	 * it -- SM2 needs the same pad for the WiLink interrupt, and a pad can
++	 * be claimed by one device only.  So the GPMC's claim on it belongs
++	 * here, with every other per-module pin, and is appended to the
++	 * controller's default state further down.
+ 	 */
++	nandflash_wp_pins: nandflash-wp-pins {
++		pinctrl-single,pins = <
++			AM33XX_PADCONF(AM335X_PIN_GPMC_WPN, PIN_INPUT_PULLDOWN, MUX_MODE0)
++		>;
++	};
++
+ 	nandflash_pins_s0_sleep: nandflash-s0-pins-sleep {
+ 		pinctrl-single,pins = <
+ 			AM33XX_PADCONF(AM335X_PIN_GPMC_AD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
+@@ -251,6 +266,18 @@
+ };
+ 
+ /*
++ * Put NAND write protect back into the GPMC's default pin state.  The node
++ * itself, nandflash_pins_s0 included, comes from libretouch-common.dtsi; all
++ * this override does is append the one ball SM2 cannot spare, because there it
++ * carries the WiLink interrupt.  Appending to the same state rather than adding
++ * a second one is deliberate: a device claims the pins of the state it selects,
++ * and "default" is the only state the GPMC ever selects.
++ */
++&gpmc {
++	pinctrl-0 = <&nandflash_pins_s0 &nandflash_wp_pins>;
++};
++
++/*
+  * The second USB controller, which SM2 does not use at all -- it is enabled and
+  * driving VBUS on every SCM board.  It is not an external port: it goes to the
+  * on-module co-processor known on this board as the "BCO", an SMSC JukeBlox
+-- 
+2.43.0
+
