@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 7 Aug 2026 22:50:00 +0000
+Subject: [PATCH] ASoC: ti: davinci-mcasp: quieten the LibreTouch diagnostics
+
+The LibreTouch additions to this driver log at info level, so every stream
+prints to the console: set_dai_fmt, hw_params, trigger, a full McASP
+register dump after hw_params and around each trigger, and a snapshot of the
+first DMA bytes.  That is several hundred characters per playback on a
+115200 baud console, on a board whose console is the only one there is.
+
+Demote all of them to dev_dbg.  The diagnostics stay in the tree and come
+back with DEBUG or dynamic debug; they just no longer print by default.
+
+The one dev_info left in the file is upstream's "Sample-rate is off by %d
+PPM", which fires only when the rate really cannot be hit and is worth
+seeing.
+
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+--- a/sound/soc/ti/davinci-mcasp.c
++++ b/sound/soc/ti/davinci-mcasp.c
+@@ -179,7 +179,7 @@
+ 	const char *stream_name =
+ 		(stream == SNDRV_PCM_STREAM_CAPTURE) ? "capture" : "playback";
+ 
+-	dev_info(mcasp->dev,
++	dev_dbg(mcasp->dev,
+ 		 "%s(%s): PFUNC=0x%08x PDIR=0x%08x PDOUT=0x%08x PDIN=0x%08x pdir_shadow=0x%08lx GBLCTL=0x%08x RMASK=0x%08x RFMT=0x%08x AFSRCTL=0x%08x ACLKRCTL=0x%08x AHCLKRCTL=0x%08x RTDM=0x%08x RSTAT=0x%08x RSLOT=0x%08x RCLKCHK=0x%08x XMASK=0x%08x XFMT=0x%08x AFSXCTL=0x%08x ACLKXCTL=0x%08x AHCLKXCTL=0x%08x XTDM=0x%08x XSTAT=0x%08x XSLOT=0x%08x XCLKCHK=0x%08x SRCTL0=0x%08x SRCTL1=0x%08x SRCTL2=0x%08x SRCTL3=0x%08x SRCTL4=0x%08x SRCTL5=0x%08x\n",
+ 		 tag,
+ 		 stream_name,
+@@ -234,7 +234,7 @@
+ 	words = (const u32 *)runtime->dma_area;
+ 	samples16 = (const s16 *)runtime->dma_area;
+ 
+-	dev_info(mcasp->dev,
++	dev_dbg(mcasp->dev,
+ 		 "playback-dma-snapshot: dma_area=%p dma_bytes=%zu rate=%u ch=%u fmt=%u appl_ptr=%lu hw_ptr=%lu words[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x s16[0..15]=%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+ 		 runtime->dma_area, bytes, runtime->rate, runtime->channels,
+ 		 runtime->format, runtime->control->appl_ptr,
+@@ -616,7 +616,7 @@
+ 
+ 	mcasp->tx_always_on = true;
+ 
+-	dev_info(mcasp->dev,
++	dev_dbg(mcasp->dev,
+ 		 "LibreTouch: McASP TX running permanently, GBLCTLX=0x%08x AFSXCTL=0x%08x ACLKXCTL=0x%08x AHCLKXCTL=0x%08x\n",
+ 		 mcasp_get_reg(mcasp, DAVINCI_MCASP_GBLCTLX_REG),
+ 		 mcasp_get_reg(mcasp, DAVINCI_MCASP_TXFMCTL_REG),
+@@ -831,7 +831,7 @@
+ 	bool fs_pol_rising;
+ 	bool inv_fs = false;
+ 
+-	dev_info(mcasp->dev, "%s: fmt=0x%08x (BP_FP=%d BC_FC=%d)\n",
++	dev_dbg(mcasp->dev, "%s: fmt=0x%08x (BP_FP=%d BC_FC=%d)\n",
+ 		 __func__, fmt,
+ 		 (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) == SND_SOC_DAIFMT_BP_FP,
+ 		 (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) == SND_SOC_DAIFMT_BC_FC);
+@@ -1788,7 +1788,7 @@
+ 	int ret;
+ 	unsigned int sysclk_freq = mcasp_get_sysclk_freq(mcasp, substream->stream);
+ 
+-	dev_info(mcasp->dev,
++	dev_dbg(mcasp->dev,
+ 		 "%s: rate=%u ch=%u fmt=0x%08x bclk_master=%d sysclk=%u bclk_div=%u\n",
+ 		 __func__, params_rate(params), channels, mcasp->dai_fmt,
+ 		 mcasp->bclk_master, sysclk_freq,
+@@ -1904,7 +1904,7 @@
+ 	struct davinci_mcasp *mcasp = snd_soc_dai_get_drvdata(cpu_dai);
+ 	int ret = 0;
+ 
+-	dev_info(mcasp->dev, "%s: cmd=%d stream=%d\n",
++	dev_dbg(mcasp->dev, "%s: cmd=%d stream=%d\n",
+ 		 __func__, cmd, substream->stream);
+ 
+ 	switch (cmd) {
+-- 
+2.43.0
+
