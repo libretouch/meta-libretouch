@@ -27,4 +27,5 @@ SRC_URI += " \
     file://0010-board-libretouch-boot-the-dual-bank-NAND-layout.patch \
     file://0011-board-libretouch-present-the-eFuse-MAC-on-the-RNDIS-.patch \
     file://0012-board-libretouch-write-the-NAND-write-protect-mux-to.patch \
+    file://0013-usb-gadget-ether-let-the-board-supply-the-RNDIS-MAC.patch \
 "

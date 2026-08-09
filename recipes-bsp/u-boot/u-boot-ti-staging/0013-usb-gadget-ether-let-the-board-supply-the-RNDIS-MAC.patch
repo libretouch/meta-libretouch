@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sun, 9 Aug 2026 08:30:00 +0000
+Subject: [PATCH 13/13] usb: gadget: ether: let the board supply the RNDIS MAC
+
+The eFuse MAC reaches the gadget in U-Boot proper and not in SPL.  A
+netboot of a spotty_sm2 shows it plainly:
+
+    U-Boot SPL 2025.01
+    MAC de:ad:be:ef:00:01
+    DHCP client bound to address 192.168.1.186
+    ...
+    U-Boot 2025.01
+    MAC f4:5e:ab:6a:2d:87
+    DHCP client bound to address 192.168.1.101
+
+so the board still takes a second lease under the constant address, and
+two boards on one bridge still collide there.
+
+The environment is why.  Both phases set usbnet_devaddr and let
+usb_eth_probe() read it back, but an SPL configured with
+SPL_ENV_IS_NOWHERE has no writable environment to set it in:
+env_nowhere_load() deliberately skips the import in an XPL build --
+env_get() reads default_environment[] directly, so nothing needs the
+hashtable -- and env_set() returns early unless GD_FLG_ENV_READY says a
+hashtable exists.  The write in spl_board_init() therefore fails,
+silently, and it would fail wherever else in SPL it were placed.  Only
+U-Boot proper, which does import, ever kept the value.
+
+Give the gadget a way in that does not run through the environment: a
+weak board_usbnet_devaddr(), asked in the two places the address is
+decided.  First in place of the CONFIG_USBNET_DEV_ADDR default that
+seeds usbnet_devaddr, so that where the environment is writable it is
+this address that gets published and read back, rather than the constant
+overwriting it.  Then again for the gadget's own address string, which
+is what an SPL with no environment has to rely on.  An explicitly set
+usbnet_devaddr still overrides both, and a board that does not define
+the hook keeps today's behaviour.
+
+libretouch implements it from the same eFuse pair as before, and drops
+the environment route along with the spl_board_init() that carried it
+and the CONFIG_SPL_BOARD_INIT that called it.
+
+usbnet_hostaddr is left alone: that address belongs to the host end of
+the link, where it is what the development host's existing network
+configuration matches on.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+---
+--- a/include/net-common.h
++++ b/include/net-common.h
+@@ -194,6 +194,21 @@
+  */
+ int usb_ether_init(void);
+ 
++/**
++ * board_usbnet_devaddr() - the USB ethernet gadget's own MAC address
++ *
++ * A board whose gadget address is fixed in hardware -- an eFuse, an EEPROM --
++ * can return it here.  The USB ethernet gadget prefers it to the
++ * CONFIG_USBNET_DEV_ADDR default and yields to an explicitly set
++ * usbnet_devaddr.  It is the only way in for an SPL built with
++ * SPL_ENV_IS_NOWHERE, which has no writable environment for a board to
++ * publish an address in.
++ *
++ * @enetaddr:	returns the 6 byte hardware address
++ * Return: 0 if an address was written, negative on error
++ */
++int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN]);
++
+ int eth_init(void);			/* Initialize the device */
+ int eth_start_udev(struct udevice *dev); /* ->start() if not already running */
+ int eth_send(void *packet, int length);	   /* Send a packet */
+--- a/drivers/usb/gadget/ether.c
++++ b/drivers/usb/gadget/ether.c
+@@ -2475,15 +2475,34 @@
+ 	return 0;
+ }
+ 
++__weak int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN])
++{
++	return -ENOSYS;
++}
++
+ static int usb_eth_probe(struct udevice *dev)
+ {
+ 	struct ether_priv *priv = dev_get_priv(dev);
+ 	struct eth_pdata *pdata = dev_get_plat(dev);
++	uint8_t board_addr[ARP_HLEN];
++	int have_board_addr;
+ 
+ 	priv->netdev = dev;
+ 	l_priv = priv;
+ 
+-	get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
++	/*
++	 * An address the board knows to be its own outranks the defconfig
++	 * constant.  Take it before seeding usbnet_devaddr, so that where the
++	 * environment is writable it is this address that gets published and
++	 * read back below, rather than the constant overwriting it.
++	 */
++	have_board_addr = !board_usbnet_devaddr(board_addr) &&
++			  is_valid_ethaddr(board_addr);
++	if (have_board_addr)
++		memcpy(pdata->enetaddr, board_addr, ARP_HLEN);
++	else
++		get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
++
+ 	eth_env_set_enetaddr("usbnet_devaddr", pdata->enetaddr);
+ 
+ 	/* Configure default mac-addresses for the USB ethernet device */
+@@ -2493,6 +2512,15 @@
+ #ifdef CONFIG_USBNET_HOST_ADDR
+ 	strlcpy(host_addr, CONFIG_USBNET_HOST_ADDR, sizeof(host_addr));
+ #endif
++	/*
++	 * Again, because the seeding above only reaches the gadget by way of
++	 * the environment: an SPL built with SPL_ENV_IS_NOWHERE has none to
++	 * write, env_set() needing a hashtable such an SPL never imports.  The
++	 * environment still gets the last word below, where there is one.
++	 */
++	if (have_board_addr)
++		snprintf(dev_addr, sizeof(dev_addr), "%pM", board_addr);
++
+ 	/* Check if the user overruled the MAC addresses */
+ 	if (env_get("usbnet_devaddr"))
+ 		strlcpy(dev_addr, env_get("usbnet_devaddr"),
+--- a/board/libretouch/am335x/board.c
++++ b/board/libretouch/am335x/board.c
+@@ -277,46 +277,34 @@
+ }
+ 
+ /*
+- * Give the RNDIS gadget the board's own MAC address.
++ * Announce the board's own MAC address on the RNDIS gadget.
+  *
+  * The BootROM announces the eFuse MAC when it boots over USB, but U-Boot's
+  * gadget otherwise announces CONFIG_USBNET_DEV_ADDR -- "de:ad:be:ef:00:01",
+  * the same six bytes on every board built from this defconfig.  A DHCP server
+- * therefore sees the board change identity between the ROM's request and SPL's
+- * and leases it a second address; worse, it cannot tell two boards apart at
+- * all, so netbooting two of them on one bridge collides on that MAC.
++ * therefore sees the board change identity between the ROM's request and the
++ * bootloader's and leases it a second address; worse, it cannot tell two
++ * boards apart at all, so netbooting two of them on one bridge collides on
++ * that MAC.
+  *
+- * usb_eth_probe() seeds usbnet_devaddr from CONFIG_USBNET_DEV_ADDR through
+- * eth_env_set_enetaddr(), which returns -EEXIST without writing when the
+- * variable already holds a valid address, and then reads the variable back.
+- * Setting it any time before the gadget probes is therefore enough, and the
+- * driver needs no change.  Both SPL and U-Boot proper have to do it: each
+- * brings up its own gadget, and board_late_init() does not exist in SPL.
++ * The gadget asks for this while it probes, in both phases, which is what lets
++ * one implementation serve both.  SPL needs it most: it brings up its own
++ * gadget, has no board_late_init, and -- built with SPL_ENV_IS_NOWHERE -- no
++ * writable environment either, so an address published as usbnet_devaddr would
++ * never arrive there.
++ *
++ * MAC_ID0 is the pair the ROM itself reads, so the address a host sees from
++ * here is the one it has already seen this board use.
+  */
+-static void libretouch_set_usbnet_devaddr(void)
++int board_usbnet_devaddr(uint8_t mac_addr[ARP_HLEN])
+ {
+-	uint8_t mac_addr[6];
+-
+-	if (env_get("usbnet_devaddr"))
+-		return;
+-
+ 	libretouch_efuse_mac(&cdev->macid0l, &cdev->macid0h, mac_addr);
+ 
+-	if (is_valid_ethaddr(mac_addr))
+-		eth_env_set_enetaddr("usbnet_devaddr", mac_addr);
+-}
++	if (!is_valid_ethaddr(mac_addr))
++		return -EINVAL;
+ 
+-#if defined(CONFIG_XPL_BUILD) && defined(CONFIG_SPL_BOARD_INIT)
+-void spl_board_init(void)
+-{
+-	/*
+-	 * board_init_r() calls this before it loads anything, so it is ahead of
+-	 * the gadget either way the SPL goes on to boot.  The environment is
+-	 * usable here because SPL_ENV_SUPPORT is on.
+-	 */
+-	libretouch_set_usbnet_devaddr();
++	return 0;
+ }
+-#endif
+ 
+ #if defined(CONFIG_BOARD_LATE_INIT) && !defined(CONFIG_XPL_BUILD)
+ int board_late_init(void)
+@@ -340,8 +328,6 @@
+ 			eth_env_set_enetaddr("eth1addr", mac_addr);
+ 	}
+ 
+-	libretouch_set_usbnet_devaddr();
+-
+ 	/*
+ 	 * Publish the SoundTouch board's identity -- module strap plus the
+ 	 * manufacturing-data record in NAND -- so the boot commands can name
+--- a/configs/am335x_libretouch_defconfig
++++ b/configs/am335x_libretouch_defconfig
+@@ -35,7 +35,6 @@
+ CONFIG_LOGLEVEL=3
+ CONFIG_SYS_CONSOLE_INFO_QUIET=y
+ CONFIG_ARCH_MISC_INIT=y
+-CONFIG_SPL_BOARD_INIT=y
+ CONFIG_SPL_SYS_MALLOC=y
+ CONFIG_SPL_SYS_MALLOC_SIZE=0x800000
+ # CONFIG_SPL_FS_EXT4 is not set
