@@ -173,19 +173,40 @@ SERIAL_CONSOLES = "115200;ttyO3"
 # UBI: smallest flash I/O unit:    2048
 # UBI: logical eraseblock size:    126976 bytes
 #
-# NAND.File-System-Ping/Pong are 96 MiB = 768 PEBs each.  Not all of them are
-# usable by the volume: UBI keeps 2 PEBs for its layout volume and reserves
-# 768 * MTD_UBI_BEB_LIMIT(20) / 1024 = 15 PEBs for bad-block handling, so an
-# autoresized rootfs volume gets ~751 LEBs -- less on a device that already has
-# factory bad blocks.  mkfs.ubifs stores -c as the image's LEB count, and UBIFS
-# refuses to mount when that exceeds the volume size ("bad LEB count"), so this
-# must stay comfortably below 751.  733 is a known-good LEB count
-# (observed FS size: 93073408 bytes = 88 MiB, 733 LEBs), so it is known to fit
-# with room for bad blocks.
+# NAND.File-System-Ping/Pong are 96 MiB = 768 PEBs each, and an autoresized
+# rootfs volume gets whatever UBI has left after two deductions.
+#
+# The first is fixed overhead: 2 PEBs for the layout volume, one held by the
+# EBA layer and one by wear levelling -- 4 in all.
+#
+# The second is the bad-eraseblock reserve, and it is figured from the whole
+# 256 MiB chip (2048 PEBs), not from this partition: bad blocks are not spread
+# evenly, so the worst case puts the chip's entire allowance inside whichever
+# partition is being attached.  That is
+# 2048 * MTD_UBI_BEB_LIMIT(20) / 1024 = 40 PEBs.  UBI then hands one of them
+# back for every block already bad, which leaves the volume the same size on a
+# pristine part as on a worn one:
+#
+#     768 - 4 - (40 - bad) - bad = 724 LEBs
+#
+# That 724 is a ceiling, not the size the rootfs volume is given.  The volume
+# is sized to the filesystem plus a little slack by image_types_ubi_sized, so
+# what is left of the partition stays in UBI's hands for wear levelling and bad
+# block replacement rather than being locked up in a volume that will not use
+# it.  The ceiling is what the measuring pass is built against and what that
+# sizing is capped at.
 #
 # Every product shares this partition map, so one image's geometry serves all
 # of them.
-MKUBIFS_ARGS ?= "-F -m 2048 -e 126976 -c 733"
+LIBRETOUCH_UBI_LEB_SIZE = "126976"
+LIBRETOUCH_UBI_MAX_LEBS = "724"
+
+# Spelled apart from the -c so that image_types_ubi_sized can build the same
+# filesystem again at a different maximum without editing a flag out of a
+# string.
+LIBRETOUCH_MKUBIFS_BASE = "-F -m 2048 -e ${LIBRETOUCH_UBI_LEB_SIZE}"
+
+MKUBIFS_ARGS ?= "${LIBRETOUCH_MKUBIFS_BASE} -c ${LIBRETOUCH_UBI_MAX_LEBS}"
 
 # do ubiattach /dev/ubi_ctrl -m 7 -O 2048
 # from dmesg:
