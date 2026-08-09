@@ -1,0 +1,33 @@
+[Unit]
+Description=UBI background scrubbing on /dev/%i
+Documentation=man:ubihealthd(8)
+# One instance per UBI device, named after the device's kernel name, so
+# ubihealthd@ubi0.service drives /dev/ubi0.  udev starts them as the devices
+# appear -- see 99-libretouch-ubi-scrub.rules -- which covers the device the
+# kernel attached before systemd existed and the ones
+# libretouch-ubi-attach.service adds later, without either having to know about
+# the other.  A machine that attaches nothing, such as a USB or network boot of
+# a device whose flash is left alone, simply gets no instance.
+#
+# Binding to the device rather than to whatever attached it is what lets the
+# device be detached at all: ubidetach refuses a device that has users, and
+# this daemon is one until the binding stops it.
+BindsTo=dev-%i.device
+After=dev-%i.device
+ConditionPathExists=/dev/%i
+
+[Service]
+# -f keeps it in the foreground so systemd supervises it directly and its
+# messages land in the journal instead of syslog.
+#
+# ubihealthd checks exactly one PEB per interval, not the whole device, so the
+# interval sets the pace of a slow continuous sweep rather than a scan period.
+# At 120 s and ~750 PEBs per filesystem volume, a full pass takes about a day,
+# which costs one 128 KiB read every two minutes.  That is per device: the
+# slots are swept by separate instances, in parallel, at that same pace each.
+Type=simple
+ExecStart=/usr/sbin/ubihealthd -f -d /dev/%i -i 120
+Restart=on-failure
+RestartSec=60s
+Nice=10
+IOSchedulingClass=idle

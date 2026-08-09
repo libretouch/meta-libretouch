@@ -1,0 +1,118 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Attach the NAND root filesystem slots that UBI is not already carrying, so
+# that every slot is scrubbed rather than only the one in use.
+#
+# The kernel attaches at most one device: the partition named by ubi.mtd= on
+# the command line.  On a NAND boot that is the slot the system is running
+# from, which leaves its twin -- the same flash, ageing at the same rate, and
+# expected to boot if the running slot ever fails -- with no UBI device and
+# therefore no scrubbing at all.  A network or USB boot passes no ubi.mtd= and
+# leaves both slots in that state.  Attaching is the whole of the fix: the
+# volumes stay unmounted, and read access is all ubihealthd asks for.
+#
+# One scrubber per device is started by udev as the devices appear, not from
+# here; see 99-libretouch-ubi-scrub.rules.
+#
+# Anything that writes one of these partitions through /dev/mtd* has to take
+# the slot away from UBI first: a raw erase underneath an attached device
+# invalidates UBI's picture of it and UBI's background work can then write over
+# the new contents.  "systemctl stop libretouch-ubi-attach" does that for the
+# slots attached here, and only those.
+
+set -u
+
+SLOTS="NAND.File-System-Ping NAND.File-System-Pong"
+
+# The VID header offset the on-flash images are built with (UBINIZE_ARGS in
+# conf/machine/include/libretouch-common.inc), and the one the bootloader hands
+# the kernel as ubi.mtd=<partition>,2048.  Left to itself ubiattach picks its
+# own, and a value that disagrees with the headers already on the flash fails
+# the attach.
+VID_HDR_OFFSET=2048
+
+# The device numbers attached from here, so that a detach touches those and
+# leaves the kernel's own device alone.
+STATE=/run/libretouch-ubi-attach.devices
+
+# The MTD number of a partition, by name.  /proc/mtd spells one per line:
+#     mtd8: 06000000 00020000 "NAND.File-System-Ping"
+mtd_index() {
+	while IFS=: read -r device rest; do
+		case "$rest" in
+		*"\"$1\""*)
+			echo "${device#mtd}"
+			return 0
+			;;
+		esac
+	done < /proc/mtd
+	return 1
+}
+
+# The UBI device number carrying a given MTD, if one does.  mtd_num exists only
+# on UBI devices, so the volumes that share this sysfs class skip themselves.
+ubi_for_mtd() {
+	for device in /sys/class/ubi/ubi*; do
+		[ -r "$device/mtd_num" ] || continue
+		if [ "$(cat "$device/mtd_num")" = "$1" ]; then
+			echo "${device##*/ubi}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+attach() {
+	: > "$STATE"
+
+	for slot in $SLOTS; do
+		if ! index=$(mtd_index "$slot"); then
+			echo "$slot: no such partition"
+			continue
+		fi
+		if number=$(ubi_for_mtd "$index"); then
+			echo "$slot: mtd$index already attached as ubi$number"
+			continue
+		fi
+		if ! ubiattach -m "$index" -O "$VID_HDR_OFFSET"; then
+			# A slot that has never been written carries no UBI
+			# image.  There is nothing there to scrub, so this is a
+			# state to report rather than an error to fail on.
+			echo "$slot: mtd$index holds no UBI image, skipped"
+			continue
+		fi
+		if number=$(ubi_for_mtd "$index"); then
+			echo "$number" >> "$STATE"
+		fi
+	done
+
+	return 0
+}
+
+detach() {
+	[ -r "$STATE" ] || return 0
+
+	while read -r number; do
+		# The scrubber holds the device open and ubidetach refuses a
+		# device that has users, so it goes first.
+		systemctl stop "ubihealthd@ubi$number.service" || :
+		ubidetach -d "$number" || echo "ubi$number: detach failed"
+	done < "$STATE"
+
+	rm -f "$STATE"
+	return 0
+}
+
+case "${1-}" in
+attach)
+	attach
+	;;
+detach)
+	detach
+	;;
+*)
+	echo "usage: ${0##*/} attach|detach" >&2
+	exit 2
+	;;
+esac

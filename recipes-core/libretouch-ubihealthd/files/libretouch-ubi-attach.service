@@ -1,0 +1,17 @@
+[Unit]
+Description=Attach the NAND root filesystem slots UBI does not already carry
+Documentation=man:ubiattach(8)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# The attached devices have to outlive the ExecStart that made them, and
+# staying active is also what gives the stop side something to run: the
+# ExecStop below is how a slot is handed back before anything writes it as a
+# raw MTD.
+RemainAfterExit=yes
+ExecStart=/usr/sbin/libretouch-ubi-attach attach
+ExecStop=/usr/sbin/libretouch-ubi-attach detach
+
+[Install]
+WantedBy=multi-user.target

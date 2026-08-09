@@ -1,0 +1,10 @@
+# Give every UBI device a scrubber.
+#
+# The device holding the root filesystem is attached by the kernel long before
+# systemd exists, and any further one appears when libretouch-ubi-attach runs,
+# so the uevent is the one moment both have in common.
+#
+# mtd_num is what separates a UBI device from a UBI volume: both live in this
+# subsystem and both are named ubi<n>, but only a device has a backing MTD.
+# %k is that device's name, which is also the scrubber's instance name.
+ACTION=="add", SUBSYSTEM=="ubi", ATTR{mtd_num}=="?*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ubihealthd@%k.service"
