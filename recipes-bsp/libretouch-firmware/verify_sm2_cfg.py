@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the hardware contract of a Rhino AIC3256 PurePath export."""
+"""Verify the hardware and volume ABI of the shared SM2 PurePath export."""
 
 from pathlib import Path
 import sys
@@ -50,15 +50,25 @@ EXPECTED = {
     (1, 19): 0x05,
     (8, 1): 0x04,
     (44, 1): 0x04,
-    (44, 16): 0x40,
-    (44, 17): 0x00,
-    (44, 18): 0x00,
+    (44, 16): 0x00,
+    (44, 17): 0x02,
+    (44, 18): 0x98,
     (44, 19): 0x00,
-    (62, 16): 0x40,
-    (62, 17): 0x00,
-    (62, 18): 0x00,
+    (62, 16): 0x00,
+    (62, 17): 0x02,
+    (62, 18): 0x98,
     (62, 19): 0x00,
 }
+
+# Coefficients 3 through 9 are deliberately reserved for the remaining words
+# in the driver's eight-word volume update.  Their project defaults are 13.
+for page in (44, 62):
+    for coefficient in range(3, 10):
+        register = 8 + coefficient * 4
+        EXPECTED[page, register] = 0x00
+        EXPECTED[page, register + 1] = 0x00
+        EXPECTED[page, register + 2] = 0x0D
+        EXPECTED[page, register + 3] = 0x00
 
 
 def main() -> int:
@@ -84,12 +94,12 @@ def main() -> int:
             )
 
     if failures:
-        print(f"{path}: Rhino DSP export validation failed:", file=sys.stderr)
+        print(f"{path}: shared SM2 DSP export validation failed:", file=sys.stderr)
         for failure in failures:
             print(f"  {failure}", file=sys.stderr)
         return 1
 
-    print(f"{path}: Rhino DSP export hardware contract verified")
+    print(f"{path}: shared SM2 DSP export contract verified")
     return 0
 
 

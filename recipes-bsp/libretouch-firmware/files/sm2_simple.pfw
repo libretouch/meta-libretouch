@@ -639,7 +639,17 @@
 ; SM2 supply configuration
 ;-------------------------------------------------------------------------------
 	reg[  1][  1] = 0x08	; Disable weak AVDD-to-DVDD connection
-	reg[  1][  2] = 0x00	; Enable master analog power control
+	reg[  1][  2] = 0x01	; SM2 analog power configuration
+	reg[  1][  9] = 0x3c	; Power HPL, HPR, LOL and LOR drivers
+	reg[  1][ 10] = 0x49	; Analog output common-mode control
+	reg[  1][ 12] = 0x08	; LDAC -&gt; HPL
+	reg[  1][ 13] = 0x08	; RDAC -&gt; HPR
+	reg[  1][ 14] = 0x08	; LDAC -&gt; LOL
+	reg[  1][ 15] = 0x08	; RDAC -&gt; LOR
+	reg[  1][ 16] = 0x00	; HPL unmuted, 0 dB
+	reg[  1][ 17] = 0x00	; HPR unmuted, 0 dB
+	reg[  1][ 18] = 0x05	; LOL unmuted, +5 dB
+	reg[  1][ 19] = 0x05	; LOR unmuted, +5 dB
 	reg[  1][ 71] = 0x32	; Input power-up time 3.1 ms
 	reg[  1][123] = 0x05	; Force reference on, 40 ms charging time
 	reg[254][  0] = 0x28	; Delay 40 ms
@@ -700,15 +710,15 @@
 ;-------------------------------------------------------------------------------
 ; SM2 multifunction pins
 ;-------------------------------------------------------------------------------
-	reg[  0][ 52] = 0x00	; GPIO disabled
+	reg[  0][ 52] = 0x10	; Codec GPIO/MFP5 function
 	reg[  0][ 53] = 0x12	; DOUT is primary serial-data output
 	reg[  0][ 54] = 0x02	; DIN is primary serial-data input
 
 ;-------------------------------------------------------------------------------
 ; ADC input routing
 ;
-; Required even though miniDSP_A replaces the ADC samples and only DOUT is
-; used. Without a valid route, miniDSP_A executes but DOUT remains silent.
+; Keep a valid ADC route for miniDSP_A and DOUT. Playback also feeds the
+; codec's analog DAC outputs configured above.
 ;-------------------------------------------------------------------------------
 	reg[  1][ 52] = 0x04	; IN3L -&gt; LEFT_P, 10 kohm
 	reg[  1][ 54] = 0x10	; IN2R -&gt; LEFT_N, 10 kohm
@@ -740,7 +750,17 @@
 ; SM2 supply configuration
 ;-------------------------------------------------------------------------------
 	reg[  1][  1] = 0x08	; Disable weak AVDD-to-DVDD connection
-	reg[  1][  2] = 0x00	; Enable master analog power control
+	reg[  1][  2] = 0x01	; SM2 analog power configuration
+	reg[  1][  9] = 0x3c	; Power HPL, HPR, LOL and LOR drivers
+	reg[  1][ 10] = 0x49	; Analog output common-mode control
+	reg[  1][ 12] = 0x08	; LDAC -&gt; HPL
+	reg[  1][ 13] = 0x08	; RDAC -&gt; HPR
+	reg[  1][ 14] = 0x08	; LDAC -&gt; LOL
+	reg[  1][ 15] = 0x08	; RDAC -&gt; LOR
+	reg[  1][ 16] = 0x00	; HPL unmuted, 0 dB
+	reg[  1][ 17] = 0x00	; HPR unmuted, 0 dB
+	reg[  1][ 18] = 0x05	; LOL unmuted, +5 dB
+	reg[  1][ 19] = 0x05	; LOR unmuted, +5 dB
 	reg[  1][ 71] = 0x32	; Input power-up time 3.1 ms
 	reg[  1][123] = 0x05	; Force reference on, 40 ms charging time
 	reg[254][  0] = 0x28	; Delay 40 ms
@@ -801,15 +821,15 @@
 ;-------------------------------------------------------------------------------
 ; SM2 multifunction pins
 ;-------------------------------------------------------------------------------
-	reg[  0][ 52] = 0x00	; GPIO disabled
+	reg[  0][ 52] = 0x10	; Codec GPIO/MFP5 function
 	reg[  0][ 53] = 0x12	; DOUT is primary serial-data output
 	reg[  0][ 54] = 0x02	; DIN is primary serial-data input
 
 ;-------------------------------------------------------------------------------
 ; ADC input routing
 ;
-; Required even though miniDSP_A replaces the ADC samples and only DOUT is
-; used. Without a valid route, miniDSP_A executes but DOUT remains silent.
+; Keep a valid ADC route for miniDSP_A and DOUT. Playback also feeds the
+; codec's analog DAC outputs configured above.
 ;-------------------------------------------------------------------------------
 	reg[  1][ 52] = 0x04	; IN3L -&gt; LEFT_P, 10 kohm
 	reg[  1][ 54] = 0x10	; IN2R -&gt; LEFT_N, 10 kohm
@@ -872,7 +892,17 @@
 ; SM2 supply configuration
 ;-------------------------------------------------------------------------------
 	reg[  1][  1] = 0x08	; Disable weak AVDD-to-DVDD connection
-	reg[  1][  2] = 0x00	; Enable master analog power control
+	reg[  1][  2] = 0x01	; SM2 analog power configuration
+	reg[  1][  9] = 0x3c	; Power HPL, HPR, LOL and LOR drivers
+	reg[  1][ 10] = 0x49	; Analog output common-mode control
+	reg[  1][ 12] = 0x08	; LDAC -&gt; HPL
+	reg[  1][ 13] = 0x08	; RDAC -&gt; HPR
+	reg[  1][ 14] = 0x08	; LDAC -&gt; LOL
+	reg[  1][ 15] = 0x08	; RDAC -&gt; LOR
+	reg[  1][ 16] = 0x00	; HPL unmuted, 0 dB
+	reg[  1][ 17] = 0x00	; HPR unmuted, 0 dB
+	reg[  1][ 18] = 0x05	; LOL unmuted, +5 dB
+	reg[  1][ 19] = 0x05	; LOR unmuted, +5 dB
 	reg[  1][ 71] = 0x32	; Input power-up time 3.1 ms
 	reg[  1][123] = 0x05	; Force reference on, 40 ms charging time
 	reg[254][  0] = 0x28	; Delay 40 ms
@@ -933,15 +963,15 @@
 ;-------------------------------------------------------------------------------
 ; SM2 multifunction pins
 ;-------------------------------------------------------------------------------
-	reg[  0][ 52] = 0x00	; GPIO disabled
+	reg[  0][ 52] = 0x10	; Codec GPIO/MFP5 function
 	reg[  0][ 53] = 0x12	; DOUT is primary serial-data output
 	reg[  0][ 54] = 0x02	; DIN is primary serial-data input
 
 ;-------------------------------------------------------------------------------
 ; ADC input routing
 ;
-; Required even though miniDSP_A replaces the ADC samples and only DOUT is
-; used. Without a valid route, miniDSP_A executes but DOUT remains silent.
+; Keep a valid ADC route for miniDSP_A and DOUT. Playback also feeds the
+; codec's analog DAC outputs configured above.
 ;-------------------------------------------------------------------------------
 	reg[  1][ 52] = 0x04	; IN3L -&gt; LEFT_P, 10 kohm
 	reg[  1][ 54] = 0x10	; IN2R -&gt; LEFT_N, 10 kohm
@@ -1406,7 +1436,7 @@
       <label_text>I2S_In_1</label_text>
       <label_text_color>Black</label_text_color>
       <instance_name>I2S_In_1</instance_name>
-      <x_coordinate>144</x_coordinate>
+      <x_coordinate>72</x_coordinate>
       <y_coordinate>228</y_coordinate>
       <rate8>false</rate8>
       <rate11>false</rate11>
@@ -1680,7 +1710,7 @@
       <label_text_color>Black</label_text_color>
       <instance_name>I2S_Out_1</instance_name>
       <x_coordinate>324</x_coordinate>
-      <y_coordinate>228</y_coordinate>
+      <y_coordinate>204</y_coordinate>
       <rate8>false</rate8>
       <rate11>false</rate11>
       <rate16>false</rate16>
@@ -1891,8 +1921,8 @@
       <label_text>DSP_D_DSP_A_1</label_text>
       <label_text_color>Black</label_text_color>
       <instance_name>DSP_D_DSP_A_1</instance_name>
-      <x_coordinate>264</x_coordinate>
-      <y_coordinate>228</y_coordinate>
+      <x_coordinate>276</x_coordinate>
+      <y_coordinate>204</y_coordinate>
       <rate8>false</rate8>
       <rate11>false</rate11>
       <rate16>false</rate16>
@@ -2180,7 +2210,7 @@
           <values>
             <rate_value_pair>
               <rate>RateAll</rate>
-              <value>-74</value>
+              <value>-76</value>
             </rate_value_pair>
           </values>
           <configurations>
@@ -2189,7 +2219,7 @@
               <config_values>
                 <rate_value_pair>
                   <rate>RateAll</rate>
-                  <value>-74</value>
+                  <value>-76</value>
                 </rate_value_pair>
               </config_values>
             </configuration>
@@ -2229,7 +2259,7 @@
           </dap_long_delta_val>
           <delay_width>Delay24bit</delay_width>
           <shared_between_configs>false</shared_between_configs>
-          <value>-74</value>
+          <value>-76</value>
         </runtime_property>
         <runtime_property>
           <name>VolumeCoefficient</name>
@@ -2239,7 +2269,7 @@
           <values>
             <rate_value_pair>
               <rate>RateAll</rate>
-              <value>836</value>
+              <value>664</value>
             </rate_value_pair>
           </values>
           <configurations>
@@ -2248,7 +2278,7 @@
               <config_values>
                 <rate_value_pair>
                   <rate>RateAll</rate>
-                  <value>836</value>
+                  <value>664</value>
                 </rate_value_pair>
               </config_values>
             </configuration>
@@ -2288,7 +2318,7 @@
           </dap_long_delta_val>
           <delay_width>Delay24bit</delay_width>
           <shared_between_configs>false</shared_between_configs>
-          <value>836</value>
+          <value>664</value>
         </runtime_property>
       </runtime_properties>
       <i2c_properties>
@@ -2498,8 +2528,8 @@
       <label_text>Volume_ZeroX_1</label_text>
       <label_text_color>Black</label_text_color>
       <instance_name>Volume_ZeroX_1</instance_name>
-      <x_coordinate>204</x_coordinate>
-      <y_coordinate>228</y_coordinate>
+      <x_coordinate>228</x_coordinate>
+      <y_coordinate>204</y_coordinate>
       <rate8>false</rate8>
       <rate11>false</rate11>
       <rate16>false</rate16>
@@ -6749,55 +6779,2732 @@
       <Hierarchical>false</Hierarchical>
       <Encrypt>false</Encrypt>
     </symbol>
+    <symbol>
+      <instance_id>Model.Int8xOut_1</instance_id>
+      <component_id>Int8xOut_TI_v1</component_id>
+      <design_properties>
+        <design_property>
+          <name>InputChannels</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>2</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>2</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>2</string>
+          </enumnames>
+          <enumvalues>
+            <int>2</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>2</value>
+        </design_property>
+        <design_property>
+          <name>OutputChannels</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>0</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>0</value>
+        </design_property>
+        <design_property>
+          <name>TargetProcessor</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>miniDSP_D</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>miniDSP_D</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>miniDSP_A</string>
+            <string>miniDSP_D</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>miniDSP_D</value>
+        </design_property>
+        <design_property>
+          <name>Include_DRC</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>NO</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>NO</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>NO</string>
+            <string>YES</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>NO</value>
+        </design_property>
+        <design_property>
+          <name>ComponentVisibleFilter</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>String</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>not '2x1x' in gde.GetProperty(gde.GetFramework(), "FrameworkType")</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>not '2x1x' in gde.GetProperty(gde.GetFramework(), "FrameworkType")</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>not '2x1x' in gde.GetProperty(gde.GetFramework(), "FrameworkType")</value>
+        </design_property>
+        <design_property>
+          <name>InstanceId</name>
+          <qsize>32</qsize>
+          <qvalue>31</qvalue>
+          <type>String</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>Int8xOut_1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>Int8xOut_1</value>
+        </design_property>
+      </design_properties>
+      <runtime_properties>
+        <runtime_property>
+          <name>DRC_Enable</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>Disable</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>Disable</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>Enable</string>
+            <string>Disable</string>
+          </enumnames>
+          <enumvalues>
+            <int>96</int>
+            <int>0</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>Disable</value>
+        </runtime_property>
+        <runtime_property>
+          <name>Volume_Control_dB</name>
+          <qsize>16</qsize>
+          <qvalue>1</qvalue>
+          <q_fixed_delta_val_str>0.5</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0.0</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0.0</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-63.5</min_qfix_val>
+          <max_qfix_val>24.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0.0</value>
+        </runtime_property>
+        <runtime_property>
+          <name>Alpha</name>
+          <qsize>24</qsize>
+          <qvalue>23</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0.000566959381103515625</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0.000566959381103515625</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-1.0</min_qfix_val>
+          <max_qfix_val>0.99999988079071044921875</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0.000566959381103515625</value>
+        </runtime_property>
+        <runtime_property>
+          <name>1minus2alpha</name>
+          <qsize>24</qsize>
+          <qvalue>23</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0.99886608123779296875</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0.99886608123779296875</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-1.0</min_qfix_val>
+          <max_qfix_val>0.99999988079071044921875</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>2</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0.99886608123779296875</value>
+        </runtime_property>
+        <runtime_property>
+          <name>Energy_Time_Constant_ms</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.000030517578125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>20_ms</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>20_ms</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>1_ms</string>
+            <string>2_ms</string>
+            <string>3_ms</string>
+            <string>4_ms</string>
+            <string>5_ms</string>
+            <string>6_ms</string>
+            <string>7_ms</string>
+            <string>8_ms</string>
+            <string>9_ms</string>
+            <string>10_ms</string>
+            <string>20_ms</string>
+            <string>30_ms</string>
+            <string>40_ms</string>
+            <string>50_ms</string>
+            <string>60_ms</string>
+            <string>70_ms</string>
+            <string>80_ms</string>
+            <string>90_ms</string>
+            <string>100_ms</string>
+            <string>150_ms</string>
+            <string>200_ms</string>
+            <string>250_ms</string>
+            <string>300_ms</string>
+            <string>350_ms</string>
+          </enumnames>
+          <enumvalues>
+            <int>1</int>
+            <int>2</int>
+            <int>3</int>
+            <int>4</int>
+            <int>5</int>
+            <int>6</int>
+            <int>7</int>
+            <int>8</int>
+            <int>9</int>
+            <int>10</int>
+            <int>11</int>
+            <int>12</int>
+            <int>13</int>
+            <int>14</int>
+            <int>15</int>
+            <int>16</int>
+            <int>17</int>
+            <int>18</int>
+            <int>19</int>
+            <int>20</int>
+            <int>21</int>
+            <int>22</int>
+            <int>23</int>
+            <int>24</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>20_ms</value>
+        </runtime_property>
+        <runtime_property>
+          <name>DRC_Hysteresis</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>3dB</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>3dB</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>0dB</string>
+            <string>1dB</string>
+            <string>2dB</string>
+            <string>3dB</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+            <int>2</int>
+            <int>3</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>3dB</value>
+        </runtime_property>
+        <runtime_property>
+          <name>DRC_Threshold_dBFS</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>-24</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>-24</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-24</min_int_val>
+          <max_int_val>-3</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>3</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>-24</value>
+        </runtime_property>
+        <runtime_property>
+          <name>DRC_HOLD_Time_WordCLK</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>0</string>
+            <string>32</string>
+            <string>64</string>
+            <string>128</string>
+            <string>256</string>
+            <string>512</string>
+            <string>1024</string>
+            <string>2048</string>
+            <string>4096</string>
+            <string>2x4096</string>
+            <string>4x4096</string>
+            <string>8x4096</string>
+            <string>16x4096</string>
+            <string>32x4096</string>
+            <string>64x4096</string>
+            <string>128x4096</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+            <int>2</int>
+            <int>3</int>
+            <int>4</int>
+            <int>5</int>
+            <int>6</int>
+            <int>7</int>
+            <int>8</int>
+            <int>9</int>
+            <int>10</int>
+            <int>11</int>
+            <int>12</int>
+            <int>13</int>
+            <int>14</int>
+            <int>15</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0</value>
+        </runtime_property>
+        <runtime_property>
+          <name>DRC_Attack_Rate_perWCLK</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1div1024dB</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>1div1024dB</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>4dB</string>
+            <string>2dB</string>
+            <string>1dB</string>
+            <string>0.5dB</string>
+            <string>0.25dB</string>
+            <string>0.125dBperWCLK</string>
+            <string>1div16dB</string>
+            <string>1div32dB</string>
+            <string>1div64dB</string>
+            <string>1div128dB</string>
+            <string>1div256dB</string>
+            <string>1div512dB</string>
+            <string>1div1024dB</string>
+            <string>1div2048dB</string>
+            <string>1div4096dB</string>
+            <string>1div8192dB</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+            <int>2</int>
+            <int>3</int>
+            <int>4</int>
+            <int>5</int>
+            <int>6</int>
+            <int>7</int>
+            <int>8</int>
+            <int>9</int>
+            <int>10</int>
+            <int>11</int>
+            <int>12</int>
+            <int>13</int>
+            <int>14</int>
+            <int>15</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>1div1024dB</value>
+        </runtime_property>
+        <runtime_property>
+          <name>DRC_Decay_Rate_perWCLK</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1div4096dB</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>1div4096dB</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>1div64dB</string>
+            <string>1div128dB</string>
+            <string>1div256dB</string>
+            <string>1div512dB</string>
+            <string>1div1024dB</string>
+            <string>1div2048dB</string>
+            <string>1div4096dB</string>
+            <string>1div8192dB</string>
+            <string>1div16384dB</string>
+            <string>1div32768dB</string>
+            <string>1div65536dB</string>
+            <string>1div131072dB</string>
+            <string>1div262144</string>
+            <string>1div524288</string>
+            <string>1div1048576dB</string>
+            <string>1div2097152dB</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+            <int>2</int>
+            <int>3</int>
+            <int>4</int>
+            <int>5</int>
+            <int>6</int>
+            <int>7</int>
+            <int>8</int>
+            <int>9</int>
+            <int>10</int>
+            <int>11</int>
+            <int>12</int>
+            <int>13</int>
+            <int>14</int>
+            <int>15</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>1div4096dB</value>
+        </runtime_property>
+        <runtime_property>
+          <name>HPF_n0</name>
+          <qsize>24</qsize>
+          <qvalue>23</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0.999725341796875</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0.999725341796875</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-1.0</min_qfix_val>
+          <max_qfix_val>0.99999988079071044921875</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>3</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0.999725341796875</value>
+        </runtime_property>
+        <runtime_property>
+          <name>HPF_n1</name>
+          <qsize>24</qsize>
+          <qvalue>23</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>-0.999725341796875</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>-0.999725341796875</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-1.0</min_qfix_val>
+          <max_qfix_val>0.99999988079071044921875</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>4</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>-0.999725341796875</value>
+        </runtime_property>
+        <runtime_property>
+          <name>HPF_d1</name>
+          <qsize>24</qsize>
+          <qvalue>23</qvalue>
+          <q_fixed_delta_val_str>0.00000011920928955078125</q_fixed_delta_val_str>
+          <type>QFixed</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0.999481201171875</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>0.999481201171875</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>-1.0</min_qfix_val>
+          <max_qfix_val>0.99999988079071044921875</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>5</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>0.999481201171875</value>
+        </runtime_property>
+      </runtime_properties>
+      <i2c_properties>
+        <i2c_property>
+          <name>DSPCoefBlockStart1</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>0</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>Alpha</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>1</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>0</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockLength1</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>Alpha</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>1</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CPage1</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>44</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>44</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CRegister1</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>8</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>8</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockStart2</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>1minus2alpha</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>2</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockLength2</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>1minus2alpha</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>2</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CPage2</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>44</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>44</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CRegister2</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>12</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>12</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockStart3</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>10</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF n0</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>3</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>10</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockLength3</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF n0</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>3</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CPage3</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>44</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>44</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CRegister3</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>48</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>48</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockStart4</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>11</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF n1</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>4</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>11</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockLength4</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF n1</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>4</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CPage4</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>44</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>44</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CRegister4</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>52</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>52</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockStart5</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>12</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF d1</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>5</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>12</value>
+        </i2c_property>
+        <i2c_property>
+          <name>DSPCoefBlockLength5</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <description>HPF d1</description>
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>true</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>5</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>1</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CPage5</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>44</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>44</value>
+        </i2c_property>
+        <i2c_property>
+          <name>I2CRegister5</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Int</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>56</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <enumnames />
+          <enumvalues />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>true</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>56</value>
+        </i2c_property>
+      </i2c_properties>
+      <current_rate>Rate48</current_rate>
+      <symbol_model>Int8xOut</symbol_model>
+      <fill_color>Yellow</fill_color>
+      <color_alpha>255</color_alpha>
+      <fore_color_alpha>255</fore_color_alpha>
+      <fore_color>Yellow</fore_color>
+      <gradient_angle>90</gradient_angle>
+      <fill_type>Solid</fill_type>
+      <label_text>Int8xOut_1</label_text>
+      <label_text_color>Black</label_text_color>
+      <instance_name>Int8xOut_1</instance_name>
+      <x_coordinate>180</x_coordinate>
+      <y_coordinate>276</y_coordinate>
+      <rate8>false</rate8>
+      <rate11>false</rate11>
+      <rate16>false</rate16>
+      <rate22>false</rate22>
+      <rate24>false</rate24>
+      <rate32>false</rate32>
+      <rate44>true</rate44>
+      <rate48>true</rate48>
+      <rate88>false</rate88>
+      <rate96>false</rate96>
+      <rate176>false</rate176>
+      <rate192>false</rate192>
+      <alias_of>None</alias_of>
+      <current_target>AIC3256</current_target>
+      <target_type>TypeA</target_type>
+      <framework_type>AIC3256App8x4x</framework_type>
+      <minidsp_a_cycles>904</minidsp_a_cycles>
+      <minidsp_a_memory>1024</minidsp_a_memory>
+      <minidsp_d_cycles>904</minidsp_d_cycles>
+      <minidsp_d_memory>1024</minidsp_d_memory>
+      <CycleChecked>false</CycleChecked>
+      <sample_rate>48000</sample_rate>
+      <secondary_sample_rate>44100</secondary_sample_rate>
+      <component_revision>5021</component_revision>
+      <overlay>all</overlay>
+      <Hierarchical>false</Hierarchical>
+      <Encrypt>false</Encrypt>
+    </symbol>
+    <symbol>
+      <instance_id>Model.StereoSplit_1</instance_id>
+      <component_id>StereoSplit_TI_v1</component_id>
+      <design_properties>
+        <design_property>
+          <name>InputChannels</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>2</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>2</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>2</string>
+          </enumnames>
+          <enumvalues>
+            <int>2</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>2</value>
+        </design_property>
+        <design_property>
+          <name>OutputChannels</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>4</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>4</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <enumnames>
+            <string>4</string>
+            <string>6</string>
+            <string>8</string>
+          </enumnames>
+          <enumvalues>
+            <int>4</int>
+            <int>6</int>
+            <int>8</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>4</value>
+        </design_property>
+        <design_property>
+          <name>TargetProcessor</name>
+          <qsize>62</qsize>
+          <qvalue>31</qvalue>
+          <type>Enum</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>miniDSP_D</value>
+            </rate_value_pair>
+          </values>
+          <configurations>
+            <configuration>
+              <config_name>main</config_name>
+              <config_values>
+                <rate_value_pair>
+                  <rate>RateAll</rate>
+                  <value>miniDSP_D</value>
+                </rate_value_pair>
+              </config_values>
+            </configuration>
+          </configurations>
+          <description>Processor where this component instance will reside</description>
+          <enumnames>
+            <string>miniDSP_A</string>
+            <string>miniDSP_D</string>
+          </enumnames>
+          <enumvalues>
+            <int>0</int>
+            <int>1</int>
+          </enumvalues>
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <min_fix_val xsi:type="DapLongFixed">
+            <whole>-4</whole>
+            <fraction>0</fraction>
+          </min_fix_val>
+          <max_fix_val xsi:type="DapLongFixed">
+            <whole>3</whole>
+            <fraction>536870911</fraction>
+          </max_fix_val>
+          <min_qfix_val>0.0</min_qfix_val>
+          <max_qfix_val>0.0</max_qfix_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>-1</instance_number>
+          <channel_number>-1</channel_number>
+          <input_channel_number>-1</input_channel_number>
+          <output_channel_number>-1</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>true</shared_between_configs>
+          <value>miniDSP_D</value>
+        </design_property>
+        <design_property>
+          <name>InstanceId</name>
+          <qsize>32</qsize>
+          <qvalue>31</qvalue>
+          <type>String</type>
+          <values>
+            <rate_value_pair>
+              <rate>RateAll</rate>
+              <value>StereoSplit_1</value>
+            </rate_value_pair>
+          </values>
+          <configurations />
+          <min_int_val>-2147483648</min_int_val>
+          <max_int_val>2147483647</max_int_val>
+          <min_float_val>-1.7976931348623157E+308</min_float_val>
+          <max_float_val>1.7976931348623157E+308</max_float_val>
+          <readonly>false</readonly>
+          <hidden>false</hidden>
+          <propagate_property>false</propagate_property>
+          <instance_number>0</instance_number>
+          <channel_number>0</channel_number>
+          <input_channel_number>0</input_channel_number>
+          <output_channel_number>0</output_channel_number>
+          <int_delta_val>1</int_delta_val>
+          <dap_short_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_short_delta_val>
+          <dap_long_delta_val>
+            <whole>0</whole>
+            <fraction>1</fraction>
+          </dap_long_delta_val>
+          <delay_width>Delay24bit</delay_width>
+          <shared_between_configs>false</shared_between_configs>
+          <value>StereoSplit_1</value>
+        </design_property>
+      </design_properties>
+      <runtime_properties />
+      <i2c_properties />
+      <current_rate>Rate48</current_rate>
+      <symbol_model>StereoSplit</symbol_model>
+      <fill_color>Yellow</fill_color>
+      <color_alpha>255</color_alpha>
+      <fore_color_alpha>255</fore_color_alpha>
+      <fore_color>Yellow</fore_color>
+      <gradient_angle>90</gradient_angle>
+      <fill_type>Solid</fill_type>
+      <label_text>StereoSplit_1</label_text>
+      <label_text_color>Black</label_text_color>
+      <instance_name>StereoSplit_1</instance_name>
+      <x_coordinate>120</x_coordinate>
+      <y_coordinate>228</y_coordinate>
+      <rate8>false</rate8>
+      <rate11>false</rate11>
+      <rate16>false</rate16>
+      <rate22>false</rate22>
+      <rate24>false</rate24>
+      <rate32>false</rate32>
+      <rate44>true</rate44>
+      <rate48>true</rate48>
+      <rate88>false</rate88>
+      <rate96>false</rate96>
+      <rate176>false</rate176>
+      <rate192>false</rate192>
+      <alias_of>None</alias_of>
+      <current_target>AIC3256</current_target>
+      <target_type>TypeA</target_type>
+      <framework_type>AIC3256App8x4x</framework_type>
+      <minidsp_a_cycles>904</minidsp_a_cycles>
+      <minidsp_a_memory>1024</minidsp_a_memory>
+      <minidsp_d_cycles>904</minidsp_d_cycles>
+      <minidsp_d_memory>1024</minidsp_d_memory>
+      <CycleChecked>false</CycleChecked>
+      <sample_rate>48000</sample_rate>
+      <secondary_sample_rate>44100</secondary_sample_rate>
+      <component_revision>2339</component_revision>
+      <overlay>all</overlay>
+      <Hierarchical>false</Hierarchical>
+      <Encrypt>false</Encrypt>
+    </symbol>
   </symbol_nodes>
   <link_nodes>
     <link>
       <from_symbol>Model.I2S_In_1</from_symbol>
-      <to_symbol>Model.Volume_ZeroX_1</to_symbol>
+      <to_symbol>Model.StereoSplit_1</to_symbol>
       <from_port>Model.I2S_In_1.Ch1_Out</from_port>
-      <to_port>Model.Volume_ZeroX_1.Ch1_In</to_port>
+      <to_port>Model.StereoSplit_1.Ch1_In</to_port>
       <points>
-        <X>168</X>
+        <X>96</X>
         <Y>240</Y>
       </points>
       <points>
-        <X>204</X>
+        <X>119.999992</X>
         <Y>240</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
       <draw_start_port>Model.I2S_In_1.Ch1_Out</draw_start_port>
-      <draw_end_port>Model.Volume_ZeroX_1.Ch1_In</draw_end_port>
+      <draw_end_port>Model.StereoSplit_1.Ch1_In</draw_end_port>
       <draw_start_symbol>Model.I2S_In_1</draw_start_symbol>
-      <draw_end_symbol>Model.Volume_ZeroX_1</draw_end_symbol>
+      <draw_end_symbol>Model.StereoSplit_1</draw_end_symbol>
       <feedback_link>false</feedback_link>
       <overlay>all</overlay>
-      <ToComponentVersion>Volume_ZeroX_TI_v1</ToComponentVersion>
+      <ToComponentVersion>StereoSplit_TI_v1</ToComponentVersion>
       <FromComponentVersion>I2S_In_TI_v1</FromComponentVersion>
     </link>
     <link>
       <from_symbol>Model.I2S_In_1</from_symbol>
-      <to_symbol>Model.Volume_ZeroX_1</to_symbol>
+      <to_symbol>Model.StereoSplit_1</to_symbol>
       <from_port>Model.I2S_In_1.Ch2_Out</from_port>
-      <to_port>Model.Volume_ZeroX_1.Ch2_In</to_port>
+      <to_port>Model.StereoSplit_1.Ch2_In</to_port>
       <points>
-        <X>168</X>
+        <X>96</X>
         <Y>252</Y>
       </points>
       <points>
-        <X>204</X>
-        <Y>252</Y>
+        <X>119.999992</X>
+        <Y>251.999985</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
       <draw_start_port>Model.I2S_In_1.Ch2_Out</draw_start_port>
-      <draw_end_port>Model.Volume_ZeroX_1.Ch2_In</draw_end_port>
+      <draw_end_port>Model.StereoSplit_1.Ch2_In</draw_end_port>
       <draw_start_symbol>Model.I2S_In_1</draw_start_symbol>
+      <draw_end_symbol>Model.StereoSplit_1</draw_end_symbol>
+      <feedback_link>false</feedback_link>
+      <overlay>all</overlay>
+      <ToComponentVersion>StereoSplit_TI_v1</ToComponentVersion>
+      <FromComponentVersion>I2S_In_TI_v1</FromComponentVersion>
+    </link>
+    <link>
+      <from_symbol>Model.StereoSplit_1</from_symbol>
+      <to_symbol>Model.Volume_ZeroX_1</to_symbol>
+      <from_port>Model.StereoSplit_1.Ch1_Out</from_port>
+      <to_port>Model.Volume_ZeroX_1.Ch1_In</to_port>
+      <points>
+        <X>144</X>
+        <Y>240</Y>
+      </points>
+      <points>
+        <X>228</X>
+        <Y>216</Y>
+      </points>
+      <line_color>Black</line_color>
+      <line_width>2</line_width>
+      <draw_start_port>Model.StereoSplit_1.Ch1_Out</draw_start_port>
+      <draw_end_port>Model.Volume_ZeroX_1.Ch1_In</draw_end_port>
+      <draw_start_symbol>Model.StereoSplit_1</draw_start_symbol>
       <draw_end_symbol>Model.Volume_ZeroX_1</draw_end_symbol>
       <feedback_link>false</feedback_link>
       <overlay>all</overlay>
       <ToComponentVersion>Volume_ZeroX_TI_v1</ToComponentVersion>
-      <FromComponentVersion>I2S_In_TI_v1</FromComponentVersion>
+      <FromComponentVersion>StereoSplit_TI_v1</FromComponentVersion>
+    </link>
+    <link>
+      <from_symbol>Model.StereoSplit_1</from_symbol>
+      <to_symbol>Model.Volume_ZeroX_1</to_symbol>
+      <from_port>Model.StereoSplit_1.Ch2_Out</from_port>
+      <to_port>Model.Volume_ZeroX_1.Ch2_In</to_port>
+      <points>
+        <X>144</X>
+        <Y>251.999985</Y>
+      </points>
+      <points>
+        <X>228</X>
+        <Y>228</Y>
+      </points>
+      <line_color>Black</line_color>
+      <line_width>2</line_width>
+      <draw_start_port>Model.StereoSplit_1.Ch2_Out</draw_start_port>
+      <draw_end_port>Model.Volume_ZeroX_1.Ch2_In</draw_end_port>
+      <draw_start_symbol>Model.StereoSplit_1</draw_start_symbol>
+      <draw_end_symbol>Model.Volume_ZeroX_1</draw_end_symbol>
+      <feedback_link>false</feedback_link>
+      <overlay>all</overlay>
+      <ToComponentVersion>Volume_ZeroX_TI_v1</ToComponentVersion>
+      <FromComponentVersion>StereoSplit_TI_v1</FromComponentVersion>
+    </link>
+    <link>
+      <from_symbol>Model.StereoSplit_1</from_symbol>
+      <to_symbol>Model.Int8xOut_1</to_symbol>
+      <from_port>Model.StereoSplit_1.Ch3_Out</from_port>
+      <to_port>Model.Int8xOut_1.Ch1_In</to_port>
+      <points>
+        <X>144</X>
+        <Y>264</Y>
+      </points>
+      <points>
+        <X>180</X>
+        <Y>288</Y>
+      </points>
+      <line_color>Black</line_color>
+      <line_width>2</line_width>
+      <draw_start_port>Model.StereoSplit_1.Ch3_Out</draw_start_port>
+      <draw_end_port>Model.Int8xOut_1.Ch1_In</draw_end_port>
+      <draw_start_symbol>Model.StereoSplit_1</draw_start_symbol>
+      <draw_end_symbol>Model.Int8xOut_1</draw_end_symbol>
+      <feedback_link>false</feedback_link>
+      <overlay>all</overlay>
+      <ToComponentVersion>Int8xOut_TI_v1</ToComponentVersion>
+      <FromComponentVersion>StereoSplit_TI_v1</FromComponentVersion>
+    </link>
+    <link>
+      <from_symbol>Model.StereoSplit_1</from_symbol>
+      <to_symbol>Model.Int8xOut_1</to_symbol>
+      <from_port>Model.StereoSplit_1.Ch4_Out</from_port>
+      <to_port>Model.Int8xOut_1.Ch2_In</to_port>
+      <points>
+        <X>144</X>
+        <Y>276</Y>
+      </points>
+      <points>
+        <X>180</X>
+        <Y>300</Y>
+      </points>
+      <line_color>Black</line_color>
+      <line_width>2</line_width>
+      <draw_start_port>Model.StereoSplit_1.Ch4_Out</draw_start_port>
+      <draw_end_port>Model.Int8xOut_1.Ch2_In</draw_end_port>
+      <draw_start_symbol>Model.StereoSplit_1</draw_start_symbol>
+      <draw_end_symbol>Model.Int8xOut_1</draw_end_symbol>
+      <feedback_link>false</feedback_link>
+      <overlay>all</overlay>
+      <ToComponentVersion>Int8xOut_TI_v1</ToComponentVersion>
+      <FromComponentVersion>StereoSplit_TI_v1</FromComponentVersion>
     </link>
     <link>
       <from_symbol>Model.Volume_ZeroX_1</from_symbol>
@@ -6805,12 +9512,12 @@
       <from_port>Model.Volume_ZeroX_1.Ch1_Out</from_port>
       <to_port>Model.DSP_D_DSP_A_1.Ch1_In</to_port>
       <points>
-        <X>228</X>
-        <Y>240</Y>
+        <X>252</X>
+        <Y>216</Y>
       </points>
       <points>
-        <X>264</X>
-        <Y>240</Y>
+        <X>276</X>
+        <Y>216</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
@@ -6829,12 +9536,12 @@
       <from_port>Model.Volume_ZeroX_1.Ch2_Out</from_port>
       <to_port>Model.DSP_D_DSP_A_1.Ch2_In</to_port>
       <points>
-        <X>228</X>
-        <Y>252</Y>
+        <X>252</X>
+        <Y>228</Y>
       </points>
       <points>
-        <X>264</X>
-        <Y>252</Y>
+        <X>276</X>
+        <Y>228</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
@@ -6853,12 +9560,12 @@
       <from_port>Model.DSP_D_DSP_A_1.Ch1_Out</from_port>
       <to_port>Model.I2S_Out_1.Ch1_In</to_port>
       <points>
-        <X>288</X>
-        <Y>240</Y>
+        <X>300</X>
+        <Y>216</Y>
       </points>
       <points>
         <X>324</X>
-        <Y>240</Y>
+        <Y>216</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
@@ -6877,12 +9584,12 @@
       <from_port>Model.DSP_D_DSP_A_1.Ch2_Out</from_port>
       <to_port>Model.I2S_Out_1.Ch2_In</to_port>
       <points>
-        <X>288</X>
-        <Y>252</Y>
+        <X>300</X>
+        <Y>228</Y>
       </points>
       <points>
         <X>324</X>
-        <Y>252</Y>
+        <Y>228</Y>
       </points>
       <line_color>Black</line_color>
       <line_width>2</line_width>
