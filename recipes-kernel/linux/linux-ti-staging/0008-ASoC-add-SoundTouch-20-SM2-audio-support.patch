@@ -61,7 +61,7 @@ new file mode 100644
 index 000000000000..ab3a8c7f7e30
 --- /dev/null
 +++ b/sound/soc/codecs/libretouch-aic3256.c
-@@ -0,0 +1,1354 @@
+@@ -0,0 +1,1363 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ASoC Codec Driver for TLV320AIC3256 on Bose SM2
@@ -207,6 +207,7 @@ index 000000000000..ab3a8c7f7e30
 +	u16 dbg_page;
 +	u16 dbg_reg;
 +	u8 volume;
++	bool keep_dsp_active;
 +};
 +
 +/* ------------------------------------------------------------------ */
@@ -1100,11 +1101,14 @@ index 000000000000..ab3a8c7f7e30
 +	 * register sequence has to be reapplied after it before audio starts,
 +	 * so playback and passthrough enter the same known-good state.
 +	 */
-+	ret = libretouch_aic3256_apply_sm2_runtime_wake(component);
-+	if (ret < 0) {
-+		dev_err(component->dev,
-+			"Failed to apply SM2 runtime wake sequence: %d\n", ret);
-+		return ret;
++	if (!priv->keep_dsp_active) {
++		ret = libretouch_aic3256_apply_sm2_runtime_wake(component);
++		if (ret < 0) {
++			dev_err(component->dev,
++				"Failed to apply SM2 runtime wake sequence: %d\n",
++				ret);
++			return ret;
++		}
 +	}
 +
 +	/*
@@ -1129,7 +1133,7 @@ index 000000000000..ab3a8c7f7e30
 +	struct libretouch_aic3256_priv *priv =
 +		snd_soc_component_get_drvdata(component);
 +
-+	if (!priv->active_streams)
++	if (!priv->keep_dsp_active && !priv->active_streams)
 +		libretouch_aic3256_apply_runtime_sleep(component);
 +
 +	return 0;
@@ -1236,6 +1240,11 @@ index 000000000000..ab3a8c7f7e30
 +	if (ret)
 +		return dev_err_probe(component->dev, ret,
 +				     "missing firmware-name property\n");
++	priv->keep_dsp_active = device_property_read_bool(component->dev,
++							 "libretouch,keep-dsp-active");
++	if (priv->keep_dsp_active)
++		dev_dbg(component->dev,
++			"preserving firmware DSP state across streams\n");
 +
 +	ret = libretouch_aic3256_load_firmware(priv, fw_name);
 +	if (ret)

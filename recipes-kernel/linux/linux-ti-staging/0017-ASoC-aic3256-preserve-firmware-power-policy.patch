@@ -1,0 +1,95 @@
+From 16539b6d466f7710545475442ebce7979d599c25 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sun, 9 Aug 2026 22:30:00 +0000
+Subject: [PATCH] ASoC: aic3256: preserve firmware power policy
+
+The selected PurePath configuration defines the codec's board-specific power
+state.  Spotty explicitly suspends that state between streams, whereas Rhino
+retains it continuously.
+
+Our DAPM widgets instead rewrote DACSETUP and OUTPWRCTL as soon as the card
+became idle.  A silent Rhino register dump confirmed that the loaded
+0x94/0x3c values had become 0x14/0x00.  This contradicted both the selected
+configuration and the Rhino no-suspend policy.
+
+Keep the DAPM topology but stop it from owning the codec power registers.
+The existing explicit runtime wake/sleep sequences remain the sole owner on
+suspend-enabled boards.  Put those boards into the sleep state after initial
+configuration as DAPM did previously.  Rhino skips that step and therefore
+retains the exact firmware-defined state.  Also stop replacing the firmware's
+board-specific output gains; Rhino intentionally uses 0x05 for LOL/LOR where
+Spotty uses 0x00.
+
+---
+ sound/soc/codecs/libretouch-aic3256.c | 38 ++++++++++++++++++++++++++------------
+ 1 file changed, 26 insertions(+), 12 deletions(-)
+
+diff --git a/sound/soc/codecs/libretouch-aic3256.c b/sound/soc/codecs/libretouch-aic3256.c
+index 5ae17ba5ebea..749ff92f2c9c 100644
+--- a/sound/soc/codecs/libretouch-aic3256.c
++++ b/sound/soc/codecs/libretouch-aic3256.c
+@@ -918,20 +918,25 @@ static const struct snd_kcontrol_new libretouch_aic3256_controls[] = {
+ /* ------------------------------------------------------------------ */
+ 
+ static const struct snd_soc_dapm_widget libretouch_aic3256_dapm_widgets[] = {
++	/*
++	 * The board configuration owns these power registers. Spotty cycles them
++	 * through the explicit runtime wake/sleep blobs; Rhino deliberately
++	 * leaves the firmware-selected state active between streams.
++	 */
+ 	SND_SOC_DAPM_DAC("Left DAC", "Left Playback",
+-			 LIBRETOUCH_AIC3256_DACSETUP, 7, 0),
++			 SND_SOC_NOPM, 0, 0),
+ 	SND_SOC_DAPM_DAC("Right DAC", "Right Playback",
+-			 LIBRETOUCH_AIC3256_DACSETUP, 6, 0),
++			 SND_SOC_NOPM, 0, 0),
+ 
+-	SND_SOC_DAPM_PGA("HPL Power", LIBRETOUCH_AIC3256_OUTPWRCTL, 5, 0, NULL, 0),
+-	SND_SOC_DAPM_PGA("HPR Power", LIBRETOUCH_AIC3256_OUTPWRCTL, 4, 0, NULL, 0),
+-	SND_SOC_DAPM_PGA("LOL Power", LIBRETOUCH_AIC3256_OUTPWRCTL, 3, 0, NULL, 0),
+-	SND_SOC_DAPM_PGA("LOR Power", LIBRETOUCH_AIC3256_OUTPWRCTL, 2, 0, NULL, 0),
++	SND_SOC_DAPM_PGA("HPL Power", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_PGA("HPR Power", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_PGA("LOL Power", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_PGA("LOR Power", SND_SOC_NOPM, 0, 0, NULL, 0),
+ 
+ 	SND_SOC_DAPM_ADC("Left ADC", "Left Capture",
+-			 LIBRETOUCH_AIC3256_ADCSETUP, 7, 0),
++			 SND_SOC_NOPM, 0, 0),
+ 	SND_SOC_DAPM_ADC("Right ADC", "Right Capture",
+-			 LIBRETOUCH_AIC3256_ADCSETUP, 6, 0),
++			 SND_SOC_NOPM, 0, 0),
+ 
+ 	SND_SOC_DAPM_OUTPUT("HPL"),
+ 	SND_SOC_DAPM_OUTPUT("HPR"),
+@@ -1204,8 +1210,5 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component
+ 	snd_soc_component_write(component, LIBRETOUCH_AIC3256_LORROUTE, 0x08);
+-	snd_soc_component_write(component, LIBRETOUCH_AIC3256_HPLGAIN, 0x00);
+-	snd_soc_component_write(component, LIBRETOUCH_AIC3256_HPRGAIN, 0x00);
+-	snd_soc_component_write(component, LIBRETOUCH_AIC3256_LOLGAIN, 0x00);
+-	snd_soc_component_write(component, LIBRETOUCH_AIC3256_LORGAIN, 0x00);
++	/* Output gains remain owned by the board-specific firmware image. */
+ 
+ 	/*
+ 	 * Initialize the digital volumes to 0 dB.
+@@ -1246,6 +1249,18 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component
+ 		dev_warn(component->dev,
+ 			 "Failed to apply default volume coefficient block: %d\n",
+ 			 ret);
++
++	/*
++	 * DAPM no longer owns codec power.  Preserve the previous idle state
++	 * on suspend-enabled products through their explicit board sequence;
++	 * sequence; Rhino intentionally keeps the loaded state active.
++	 */
++	if (!priv->keep_dsp_active) {
++		ret = libretouch_aic3256_apply_runtime_sleep(component);
++		if (ret < 0)
++			dev_warn(component->dev,
++				 "Failed to enter initial runtime sleep: %d\n", ret);
++	}
+ 
+ 	libretouch_aic3256_dump_regs(component->dev, priv->regmap,
+ 				 "post-fw-config");
+-- 
+2.50.1

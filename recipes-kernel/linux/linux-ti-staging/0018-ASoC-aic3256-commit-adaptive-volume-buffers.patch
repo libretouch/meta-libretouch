@@ -1,0 +1,151 @@
+From 7f40d2e32d285b3f653249d3238c47abf55d6278 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Mon, 10 Aug 2026 00:25:00 +0000
+Subject: [PATCH] ASoC: aic3256: commit adaptive volume buffers
+
+The AIC3256 commits coefficient writes by requesting an adaptive-buffer switch
+on page 8 and page 44, then polling bit zero until the DSP completes it.  The
+libretouch volume path wrote both coefficient banks and assumed no switch was
+needed.  On Rhino that left the newly written gain inactive and playback was
+completely silent.
+
+A hardware isolation test proved the missing transaction: playback remained
+silent with the Rhino configuration and correct power/reset state, then became
+audible after issuing the 0x05 switch requests and feeding frames until both
+controls cleared bit zero.
+
+The switch cannot complete while PCM is idle.  Schedule it from playback
+trigger so it runs once frames are flowing and before the machine driver's
+150 ms unmute delay expires.  Volume changes made during active playback
+commit synchronously.  The codec trigger itself remains free of sleeping SPI
+access.
+
+---
+ sound/soc/codecs/libretouch-aic3256.c | 67 +++++++++++++++++++++++++++--
+ 1 file changed, 64 insertions(+), 3 deletions(-)
+
+--- a/sound/soc/codecs/libretouch-aic3256.c
++++ b/sound/soc/codecs/libretouch-aic3256.c
+@@ -95,9 +95,10 @@
+  * DAC adaptive-filter coefficient block, live volume path.
+  *
+  * Pages 44 and 62 are buffer A and buffer B of the same DAC adaptive-filter
+- * bank; we always write both to the same value, so no buffer flip is
+- * required. Register 0x14 sits inside the 8-word volume coefficient block
+- * that scales playback level - see the playback volume control further down.
++ * bank. Register 0x14 sits inside the 8-word volume coefficient block that
++ * scales playback level - see the playback volume control further down.
++ * After updating both banks, request an adaptive-buffer switch before
++ * the DSP consumes the new coefficients.
+  */
+ #define LIBRETOUCH_AIC3256_DACCOEF_A	(44 * 128 + 0x14)
+ #define LIBRETOUCH_AIC3256_DACCOEF_B	(62 * 128 + 0x14)
+@@ -139,6 +140,7 @@
+ 	unsigned long active_streams;
+ 	struct snd_soc_component *component;
+ 	struct delayed_work pll_relock_work;
++	struct delayed_work volume_commit_work;
+ 	struct dentry *debugfs_dir;
+ 	u16 dbg_page;
+ 	u16 dbg_reg;
+@@ -773,6 +775,51 @@
+ 	out[3] = wire & 0xff;
+ }
+ 
++static int libretouch_aic3256_commit_volume(struct snd_soc_component *component)
++{
++	unsigned int adc, dac;
++	int ret, tries;
++
++	ret = snd_soc_component_write(component,
++				      LIBRETOUCH_AIC3256_BUFCTL_A, 0x05);
++	if (ret < 0)
++		return ret;
++	ret = snd_soc_component_write(component,
++				      LIBRETOUCH_AIC3256_BUFCTL_B, 0x05);
++	if (ret < 0)
++		return ret;
++
++	for (tries = 0; tries < 200; tries++) {
++		adc = snd_soc_component_read(component,
++					     LIBRETOUCH_AIC3256_BUFCTL_A);
++		dac = snd_soc_component_read(component,
++					     LIBRETOUCH_AIC3256_BUFCTL_B);
++		if (!(adc & 0x01) && !(dac & 0x01)) {
++			dev_dbg(component->dev,
++				"volume buffers committed (ADC=0x%02x DAC=0x%02x, polls=%d)\n",
++				adc, dac, tries);
++			return 0;
++		}
++		usleep_range(1000, 2000);
++	}
++
++	dev_warn(component->dev,
++		 "volume buffer commit timed out (ADC=0x%02x DAC=0x%02x)\n",
++		 adc, dac);
++	return -ETIMEDOUT;
++}
++
++static void libretouch_aic3256_volume_commit_work(struct work_struct *work)
++{
++	struct libretouch_aic3256_priv *priv =
++		container_of(to_delayed_work(work),
++			     struct libretouch_aic3256_priv, volume_commit_work);
++
++	if (priv->component &&
++	    test_bit(SNDRV_PCM_STREAM_PLAYBACK, &priv->active_streams))
++		libretouch_aic3256_commit_volume(priv->component);
++}
++
+ static int libretouch_aic3256_apply_volume(struct snd_soc_component *component,
+ 				       u8 vol)
+ {
+@@ -861,6 +908,12 @@
+ 	ret = libretouch_aic3256_apply_volume(component, priv->volume);
+ 	if (ret < 0)
+ 		return ret;
++	if (test_bit(SNDRV_PCM_STREAM_PLAYBACK, &priv->active_streams)) {
++		cancel_delayed_work_sync(&priv->volume_commit_work);
++		ret = libretouch_aic3256_commit_volume(component);
++		if (ret < 0)
++			return ret;
++	}
+ 
+ 	return 1;
+ }
+@@ -1114,11 +1167,16 @@
+ 		 */
+ 		mod_delayed_work(system_wq, &priv->pll_relock_work,
+ 				 msecs_to_jiffies(5));
++		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++			mod_delayed_work(system_wq, &priv->volume_commit_work,
++					 msecs_to_jiffies(10));
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_STOP:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+ 		clear_bit(substream->stream, &priv->active_streams);
++		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++			cancel_delayed_work(&priv->volume_commit_work);
+ 		if (!priv->active_streams)
+ 			cancel_delayed_work(&priv->pll_relock_work);
+ 		dev_dbg(component->dev,
+@@ -1175,6 +1233,8 @@
+ 	priv->component = component;
+ 	INIT_DELAYED_WORK(&priv->pll_relock_work,
+ 			  libretouch_aic3256_pll_relock_work);
++	INIT_DELAYED_WORK(&priv->volume_commit_work,
++			  libretouch_aic3256_volume_commit_work);
+ 
+ 	ret = device_property_read_string(component->dev, "firmware-name",
+ 					  &fw_name);
+@@ -1262,6 +1322,7 @@
+ 		snd_soc_component_get_drvdata(component);
+ 
+ 	cancel_delayed_work_sync(&priv->pll_relock_work);
++	cancel_delayed_work_sync(&priv->volume_commit_work);
+ 	priv->component = NULL;
+ }
+ 
+-- 
+2.50.1

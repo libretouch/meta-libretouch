@@ -1,0 +1,130 @@
+From 8ec321ebca86b7ed4af88f6bd44035828ca64a7d Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sun, 9 Aug 2026 22:10:00 +0000
+Subject: [PATCH] ASoC: libretouch: keep Rhino converters active
+
+Rhino's audio policy keeps the codec DSP and external converters active,
+unlike Spotty's suspend-enabled policy.  The AIC3256 initialization sequence
+asserts the external ADC/DAC reset while loading the DSP image, releases it
+after loading, and only asserts it again as part of DSP suspend.  Rhino
+therefore leaves its shared converter reset released continuously.
+
+The libretouch machine driver instead asserted the line whenever the final
+PCM stream stopped.  A silent hardware test confirmed GPIO 74 changed from
+low while idle to high during capture and back to low at capture stop.  This
+kept Rhino's external AK4384 DAC in reset between playback attempts and made
+its lifecycle differ from the board policy even though the codec DSP itself
+was kept active.
+
+Add a board property for the Rhino policy.  The reset is still held low
+during probe and firmware loading, then released after card registration once
+the permanently-running McASP clocks are available.  Stream triggers leave it
+alone thereafter.  Spotty and SCM keep their existing per-stream behavior.
+
+Cancel both delayed works during remove while here.
+
+---
+ arch/arm/boot/dts/ti/omap/rhino-sm2.dts |  5 +++++
+ sound/soc/ti/libretouch.c                | 29 ++++++++++++++++++++++-------
+ 2 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+index b66e2f0a97a0..1fa6b025bfda 100644
+--- a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
++++ b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+@@ -112,6 +112,11 @@ &aic3256 {
+ 	libretouch,keep-dsp-active;
+ };
+ 
++&{/sound} {
++	/* Rhino leaves its external ADC/DAC released across streams. */
++	libretouch,keep-converters-active;
++};
++
+ &gpio0 {
+ 	gpio-line-names =
+ 		"",
+diff --git a/sound/soc/ti/libretouch.c b/sound/soc/ti/libretouch.c
+index 8728f19c4e27..55caa3fc5189 100644
+--- a/sound/soc/ti/libretouch.c
++++ b/sound/soc/ti/libretouch.c
+@@ -105,6 +105,7 @@ struct libretouch_priv {
+ 	struct gpio_desc *psm_disable_gpio;
+ 	struct delayed_work unmute_work;
+ 	struct delayed_work dac_reset_work;
++	bool keep_converters_active;
+ 	unsigned long active_streams;
+ 	struct dentry *debugfs_dir;
+ };
+@@ -438,7 +439,8 @@ static int libretouch_trigger(struct snd_pcm_substream *substream, int cmd)
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		first = !priv->active_streams;
+ 		set_bit(substream->stream, &priv->active_streams);
+-		if (priv->converter_resets && first) {
++		if (priv->converter_resets && first &&
++		    !priv->keep_converters_active) {
+ 			/*
+ 			 * Hold the converters in reset for now. The McASP has
+ 			 * not been triggered yet, so there are no clocks; the
+@@ -486,7 +488,8 @@ static int libretouch_trigger(struct snd_pcm_substream *substream, int cmd)
+ 			gpiod_set_value(priv->mute_gpio, 1);
+ 			dev_dbg(rtd->dev, "mute_out asserted for playback stop\n");
+ 		}
+-		if (priv->converter_resets && !priv->active_streams) {
++		if (priv->converter_resets && !priv->active_streams &&
++		    !priv->keep_converters_active) {
+ 			libretouch_set_converter_resets(priv, 0);
+ 			dev_dbg(rtd->dev,
+ 				"converter resets asserted LOW, active_streams=0x%lx\n",
+@@ -593,6 +596,8 @@ static int libretouch_probe(struct platform_device *pdev)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 	priv->dev = dev;
++	priv->keep_converters_active = device_property_read_bool(dev,
++		"libretouch,keep-converters-active");
+ 	INIT_DELAYED_WORK(&priv->unmute_work, libretouch_unmute_work);
+ 	INIT_DELAYED_WORK(&priv->dac_reset_work, libretouch_dac_reset_work);
+ 
+@@ -637,9 +642,11 @@ static int libretouch_probe(struct platform_device *pdev)
+ 	priv->mute_gpio = mute_gpio;
+ 
+ 	/*
+-	 * Claim the external converters' reset line(s) and keep them LOW while
+-	 * idle; they are only driven HIGH during active playback. One entry on
+-	 * SM2 (shared ADC+DAC reset), two on SCM (DAC then ADC).
++	 * Claim the external converters' reset line(s) asserted. Boards that
++	 * suspend their converters release reset only while a stream is active.
++	 * Boards with libretouch,keep-converters-active release it once firmware
++	 * is loaded and clocks are running, then leave it released across streams.
++	 * SM2 has one shared ADC+DAC reset; SCM has separate DAC and ADC entries.
+ 	 */
+ 	priv->converter_resets = devm_gpiod_get_array_optional(dev,
+ 		"dac-adc-reset", GPIOD_OUT_LOW);
+@@ -687,6 +694,12 @@ static int libretouch_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	libretouch_debugfs_init(priv);
++	if (priv->converter_resets && priv->keep_converters_active) {
++		mod_delayed_work(system_wq, &priv->dac_reset_work,
++				 msecs_to_jiffies(20));
++		dev_dbg(dev,
++			 "converter reset release scheduled after card registration\n");
++	}
+ 
+ 	dev_dbg(dev, "libretouch audio card probed\n");
+ 	return 0;
+@@ -701,8 +714,11 @@ static void libretouch_remove(struct platform_device *pdev)
+ 		return;
+ 
+ 	priv = snd_soc_card_get_drvdata(card);
+-	if (priv)
++	if (priv) {
++		cancel_delayed_work_sync(&priv->dac_reset_work);
++		cancel_delayed_work_sync(&priv->unmute_work);
+ 		libretouch_debugfs_exit(priv);
++	}
+ }
+ 
+ static const struct of_device_id libretouch_of_match[] = {
+-- 
+2.50.1

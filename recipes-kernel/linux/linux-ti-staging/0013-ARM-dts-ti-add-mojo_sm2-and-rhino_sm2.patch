@@ -85,7 +85,7 @@ new file mode 100644
 index 000000000000..6e6059e80290
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,186 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/dts-v1/;
 +
@@ -105,10 +105,10 @@ index 000000000000..6e6059e80290
 + *     micro-USB service port, which makes USB-RNDIS network boot the only
 + *     development path onto this board -- see docs/usb-rndis-boot.md.
 + *
-+ * Seven LEDs sit on those balls instead.  Nothing is known about what each one
-+ * lights up, so they are exported under the signal names the board itself
-+ * uses; the two status LEDs the whole family shares (uledw, uledy) come from
-+ * sm2-speaker-common.dtsi as usual.
++ * Five LEDs sit on those balls instead.  rled2 and rled8 are unconnected;
++ * the remaining signals drive the front-panel Bluetooth, SoundTouch/WLAN and
++ * AUX indicators described below.  The two shared WLAN LEDs (uledw, uledy)
++ * come from sm2-speaker-common.dtsi as usual.
 + *
 + * They are on/off only, and on this board that is close to the best the SoC
 + * offers.  Five of the seven balls -- gpmc_clk, spi0_d1, lcd_data3, lcd_data6
@@ -134,45 +134,40 @@ index 000000000000..6e6059e80290
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&rhino_led_pins>;
 +
-+		led-2 {
-+			label = "rled2";
-+			gpios = <&gpio2 1 GPIO_ACTIVE_HIGH>;  /* GPIO 65 */
-+			default-state = "off";
-+		};
-+
 +		led-3 {
-+			label = "rled3";
++			function = LED_FUNCTION_BLUETOOTH;
++			color = <LED_COLOR_ID_WHITE>;
++			function-enumerator = <0>;
 +			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;  /* GPIO 4 */
 +			default-state = "off";
 +		};
 +
 +		led-4 {
-+			label = "rled4";
++			function = "soundtouch";
++			color = <LED_COLOR_ID_WHITE>;
 +			gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>; /* GPIO 12 */
 +			default-state = "off";
 +		};
 +
 +		led-5 {
-+			label = "rled5";
++			function = LED_FUNCTION_WLAN;
++			color = <LED_COLOR_ID_AMBER>;
 +			gpios = <&gpio2 12 GPIO_ACTIVE_HIGH>; /* GPIO 76 */
 +			default-state = "off";
 +		};
 +
 +		led-6 {
-+			label = "rled6";
++			function = LED_FUNCTION_BLUETOOTH;
++			color = <LED_COLOR_ID_BLUE>;
++			function-enumerator = <1>;
 +			gpios = <&gpio2 9 GPIO_ACTIVE_HIGH>;  /* GPIO 73 */
 +			default-state = "off";
 +		};
 +
 +		led-7 {
-+			label = "rled7";
++			function = "aux";
++			color = <LED_COLOR_ID_WHITE>;
 +			gpios = <&gpio2 23 GPIO_ACTIVE_HIGH>; /* GPIO 87 */
-+			default-state = "off";
-+		};
-+
-+		led-8 {
-+			label = "rled8";
-+			gpios = <&gpio2 16 GPIO_ACTIVE_HIGH>; /* GPIO 80 */
 +			default-state = "off";
 +		};
 +	};
@@ -201,6 +196,8 @@ index 000000000000..6e6059e80290
 +
 +&aic3256 {
 +	firmware-name = "rhino_sm2_normal.cfg";
++	/* Rhino keeps its converter chain active between streams. */
++	libretouch,keep-dsp-active;
 +};
 +
 +&gpio0 {
@@ -364,7 +361,7 @@ index 000000000000..2e572c153585
 +		compatible = "pwm-leds";
 +
 +		uledw {
-+			function = LED_FUNCTION_STATUS;
++			function = LED_FUNCTION_WLAN;
 +			color = <LED_COLOR_ID_WHITE>;
 +			pwms = <&pwm_white 0 4096000 0>;
 +			max-brightness = <255>;
@@ -372,7 +369,7 @@ index 000000000000..2e572c153585
 +		};
 +
 +		uledy {
-+			function = LED_FUNCTION_STATUS;
++			function = LED_FUNCTION_WLAN;
 +			color = <LED_COLOR_ID_YELLOW>;
 +			pwms = <&ehrpwm1 1 4096000 0>;
 +			max-brightness = <255>;
@@ -1070,7 +1067,7 @@ index 0dd46f1eebd1..e1c97a105ab1 100644
 -		compatible = "pwm-leds";
 -
 -		uledw {
--			function = LED_FUNCTION_STATUS;
+-			function = LED_FUNCTION_WLAN;
 -			color = <LED_COLOR_ID_WHITE>;
 -			pwms = <&pwm_white 0 4096000 0>;
 -			max-brightness = <255>;
@@ -1078,7 +1075,7 @@ index 0dd46f1eebd1..e1c97a105ab1 100644
 -		};
 -
 -		uledy {
--			function = LED_FUNCTION_STATUS;
+-			function = LED_FUNCTION_WLAN;
 -			color = <LED_COLOR_ID_YELLOW>;
 -			pwms = <&ehrpwm1 1 4096000 0>;
 -			max-brightness = <255>;

@@ -25,6 +25,8 @@ LIC_FILES_CHKSUM = " \
 SRC_URI = " \
     file://wl127x-nvs.bin \
     file://libretouch-sm2-normal.cfg \
+    file://rhino_sm2_normal.cfg \
+    file://rhino_sm2.pfw \
     file://libretouch-scm-normal.cfg \
 "
 
@@ -39,7 +41,7 @@ SRC_URI = " \
 # Three boards are deliberately absent.  bardeen_sm2 and binky_sm2 do not
 # enable the AIC3256 at all, and burns_sm2 drives its own amplifier, so none of
 # them should quietly load a program written for the module's converters.
-LIBRETOUCH_DSP_BOARDS_SM2 ?= "spotty_sm2 mojo_sm2 rhino_sm2"
+LIBRETOUCH_DSP_BOARDS_SM2 ?= "spotty_sm2 mojo_sm2"
 LIBRETOUCH_DSP_BOARDS_SCM ?= "spotty_scm mojo_scm lisa_scm taigan_scm"
 
 S = "${WORKDIR}"
@@ -59,6 +61,8 @@ do_install() {
 
     install -m 0644 ${S}/libretouch-sm2-normal.cfg \
         ${D}${nonarch_base_libdir}/firmware/libretouch-sm2-normal.cfg
+    install -m 0644 ${S}/rhino_sm2_normal.cfg \
+        ${D}${nonarch_base_libdir}/firmware/rhino_sm2_normal.cfg
     install -m 0644 ${S}/libretouch-scm-normal.cfg \
         ${D}${nonarch_base_libdir}/firmware/libretouch-scm-normal.cfg
 

@@ -1077,7 +1077,7 @@ index 000000000000..a301a2cf6f51
 +		compatible = "pwm-leds";
 +
 +		uledw {
-+			function = LED_FUNCTION_STATUS;
++			function = LED_FUNCTION_WLAN;
 +			color = <LED_COLOR_ID_WHITE>;
 +			pwms = <&pwm_white 0 4096000 0>;
 +			max-brightness = <255>;
@@ -1085,7 +1085,7 @@ index 000000000000..a301a2cf6f51
 +		};
 +
 +		uledy {
-+			function = LED_FUNCTION_STATUS;
++			function = LED_FUNCTION_WLAN;
 +			color = <LED_COLOR_ID_YELLOW>;
 +			pwms = <&ehrpwm1 1 4096000 0>;
 +			max-brightness = <255>;

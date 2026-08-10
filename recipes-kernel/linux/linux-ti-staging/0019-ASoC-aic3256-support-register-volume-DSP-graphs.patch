@@ -1,0 +1,111 @@
+From 1c5914881f791378387769c3e71567291a95909e Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Mon, 10 Aug 2026 13:15:00 +0000
+Subject: [PATCH] ASoC: aic3256: support register-volume DSP graphs
+
+The Rhino Rate44 graph does not expose the coefficient block used by the
+shared SM2 configuration.  Writing that block changes unrelated graph data,
+and requesting its adaptive-buffer switch leaves the DSP controls pending.
+
+Allow a board to use the AIC3256 DAC attenuation registers for playback
+volume instead.  Map the existing 0..100 control onto the codec's -63.5..0 dB
+range, use the DAC mute bits for volume zero, and skip coefficient-buffer
+commits for this backend.  Select it for Rhino while keeping the existing
+coefficient ABI unchanged on other boards.
+
+---
+ arch/arm/boot/dts/ti/omap/rhino-sm2.dts |  2 ++
+ sound/soc/codecs/libretouch-aic3256.c   | 49 +++++++++++++++++++++++--
+ 2 files changed, 48 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+index a75efa4..28c2535 100644
+--- a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
++++ b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
+@@ -112,2 +112,4 @@
+ 	libretouch,keep-dsp-active;
++	/* The Rhino DSP graph does not expose the shared coefficient-volume ABI. */
++	libretouch,use-register-volume;
+ };
+diff --git a/sound/soc/codecs/libretouch-aic3256.c b/sound/soc/codecs/libretouch-aic3256.c
+index ae724b6..8e531d6 100644
+--- a/sound/soc/codecs/libretouch-aic3256.c
++++ b/sound/soc/codecs/libretouch-aic3256.c
+@@ -148,2 +148,3 @@ struct libretouch_aic3256_priv {
+ 	bool keep_dsp_active;
++	bool use_register_volume;
+ };
+@@ -817,3 +818,3 @@ static void libretouch_aic3256_volume_commit_work(struct work_struct *work)
+ 
+-	if (priv->component &&
++	if (priv->component && !priv->use_register_volume &&
+ 	    test_bit(SNDRV_PCM_STREAM_PLAYBACK, &priv->active_streams))
+@@ -822,2 +823,33 @@ static void libretouch_aic3256_volume_commit_work(struct work_struct *work)
+ 
++static int libretouch_aic3256_apply_register_volume(
++					struct snd_soc_component *component, u8 vol)
++{
++	unsigned int mute = vol ? 0 : GENMASK(3, 2);
++	int steps, ret;
++	u8 value;
++
++	/* Map 1..100 to -63..0 dB in half-dB register steps. */
++	steps = DIV_ROUND_CLOSEST((100 - vol) * 127, 100);
++	value = (u8)-steps;
++
++	ret = snd_soc_component_update_bits(component,
++					    LIBRETOUCH_AIC3256_DACMUTE,
++					    GENMASK(3, 2), mute);
++	if (ret < 0)
++		return ret;
++	ret = snd_soc_component_write(component,
++				      LIBRETOUCH_AIC3256_LDACVOL, value);
++	if (ret < 0)
++		return ret;
++	ret = snd_soc_component_write(component,
++				      LIBRETOUCH_AIC3256_RDACVOL, value);
++	if (ret < 0)
++		return ret;
++
++	dev_dbg(component->dev,
++		"volume %u: DAC register attenuation=0x%02x mute=0x%x\n",
++		vol, value, mute);
++	return 0;
++}
++
+ static int libretouch_aic3256_apply_volume(struct snd_soc_component *component,
+@@ -825,2 +857,4 @@ static int libretouch_aic3256_apply_volume(struct snd_soc_component *component,
+ {
++	struct libretouch_aic3256_priv *priv =
++		snd_soc_component_get_drvdata(component);
+ 	u32 src[8];
+@@ -831,2 +865,4 @@ static int libretouch_aic3256_apply_volume(struct snd_soc_component *component,
+ 		vol = 100;
++	if (priv->use_register_volume)
++		return libretouch_aic3256_apply_register_volume(component, vol);
+ 
+@@ -910,3 +946,4 @@ static int spotty_vol_put(struct snd_kcontrol *kcontrol,
+ 		return ret;
+-	if (test_bit(SNDRV_PCM_STREAM_PLAYBACK, &priv->active_streams)) {
++	if (!priv->use_register_volume &&
++	    test_bit(SNDRV_PCM_STREAM_PLAYBACK, &priv->active_streams)) {
+ 		cancel_delayed_work_sync(&priv->volume_commit_work);
+@@ -1169,3 +1206,4 @@ static int libretouch_aic3256_trigger(struct snd_pcm_substream *substream, int cmd,
+ 				 msecs_to_jiffies(5));
+-		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++		    !priv->use_register_volume)
+ 			mod_delayed_work(system_wq, &priv->volume_commit_work,
+@@ -1245,2 +1283,4 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component)
+ 							 "libretouch,keep-dsp-active");
++	priv->use_register_volume = device_property_read_bool(component->dev,
++							 "libretouch,use-register-volume");
+ 	if (priv->keep_dsp_active)
+@@ -1248,2 +1288,5 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component)
+ 			"preserving firmware DSP state across streams\n");
++	if (priv->use_register_volume)
++		dev_dbg(component->dev,
++			"using codec DAC registers for playback volume\n");
+ 
+-- 
+2.50.1
