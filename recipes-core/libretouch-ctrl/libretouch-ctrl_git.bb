@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: GPL-2.0-only
+SUMMARY = "libretouch device control daemon"
+DESCRIPTION = "The daemon that turns the hardware into playback control: it \
+reads the keypad, the GPIO buttons and the IR remote, holds the amplifier \
+standby line, draws the front display through libretouch-displayd, and issues \
+commands to Batahola over the D-Bus control interface.  It runs unprivileged \
+and reaches \
+the daemon as a member of the batahola-control group, which may drive \
+playback but may not impersonate the daemon or a plugin."
+
+LICENSE = "GPL-3.0-or-later"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
+
+# Batahola is fetched as well, not because anything of it is installed here,
+# but because libretouch-ctrl depends on batahola-core and batahola-ipc
+# through cargo *path* dependencies that reach outside its own repository
+# (../batahola/crates/...).  The two destsuffixes reproduce that sibling
+# layout inside WORKDIR so the paths resolve.
+SRC_URI = " \
+    git://github.com/libretouch/libretouch-ctrl.git;protocol=https;branch=main;name=ctrl;destsuffix=git/libretouch-ctrl \
+    git://github.com/libretouch/batahola.git;protocol=https;branch=main;name=batahola;destsuffix=git/batahola \
+"
+
+# AUTOREV for both: active development, no tags.  Pin both for a release.
+SRCREV_ctrl = "${AUTOREV}"
+SRCREV_batahola = "${AUTOREV}"
+SRCREV_FORMAT = "ctrl_batahola"
+PV = "0.1.0+git"
+
+# AUTOREV puts git hashes in PKGV, and hashes do not sort: buildhistory's
+# version-going-backwards check runs vercmp over them, so a commit whose hash
+# happens to start lower than the last one "goes backwards".  With two
+# AUTOREV repos in SRCREV_FORMAT it fires about half the time, and no amount
+# of committing makes it pass -- the check is asking a question the version
+# scheme cannot answer.
+#
+# Demoted rather than silenced: once SRCREV is pinned for a release the
+# versions become orderable again, and a real regression should still be
+# visible.  Drop both lines at that point.
+ERROR_QA:remove = "version-going-backwards"
+WARN_QA:append = " version-going-backwards"
+
+S = "${WORKDIR}/git/libretouch-ctrl"
+
+inherit cargo systemd useradd
+
+# cargo_common.bbclass synthesises a [patch] section for every git SRC_URI
+# that carries both a name and a destsuffix, keyed on the repository URL with
+# the SRC_URI *name* used as the crate name.  That is meant for recipes whose
+# Cargo.toml has git dependencies.  Here the two entries only exist to place
+# the checkouts side by side for a path dependency, and no crate is called
+# "ctrl" or "batahola", so the generated patch would fail to resolve and cargo
+# would refuse to build.  Nothing needs rewriting, so this does nothing.
+python cargo_common_do_patch_paths() {
+    pass
+}
+
+# See batahola_git.bb: crates are fetched from crates.io at build time rather
+# than vendored, and --frozen (= --locked --offline) is therefore replaced by
+# --locked.
+CARGO_DISABLE_BITBAKE_VENDORING = "1"
+do_compile[network] = "1"
+CARGO_BUILD_FLAGS = "-v --locked --target ${RUST_HOST_SYS} ${BUILD_MODE} --manifest-path=${CARGO_MANIFEST_PATH}"
+
+# This workspace also sets strip = "symbols" in [profile.release]; see the
+# same override in batahola_git.bb.  OE strips these itself and needs the
+# symbol table to build libretouch-ctrl-dbg from.
+export CARGO_PROFILE_RELEASE_STRIP = "false"
+
+# The daemon talks DRM to the display and evdev to the input devices; both are
+# reached through the kernel uAPI headers, and gpiod is a pure-rust v2 ioctl
+# wrapper, so there is no library to link against beyond libc.
+#
+# ca-certificates-native is needed only because the crates are fetched at
+# build time: cargo_common.bbclass aims cargo's [http] cainfo at the native
+# sysroot's bundle, and without one the crates.io TLS handshake fails.
+DEPENDS += "ca-certificates-native"
+
+# --- Users -----------------------------------------------------------------
+#
+# libretouch-gpio owns the gpiochip nodes (see the udev rule); batahola-control
+# is created by the batahola recipe and is what lets this daemon issue
+# transport commands without being able to claim a Batahola bus name.  The
+# dependency is what guarantees that group exists before this user joins it.
+USERADD_DEPENDS = "batahola"
+USERADD_PACKAGES = "${PN} libretouch-displayd"
+
+# libretouch-display gates who may draw on the panel; the bus policy grants
+# the interface to this group rather than to a named user, so a second client
+# needs a group membership rather than an edit to the policy file.  It is
+# created by the displayd package because that package owns the policy, and
+# libretouch-ctrl depends on displayd, which is what orders the two preinsts.
+GROUPADD_PARAM:libretouch-displayd = "--system libretouch-display"
+
+GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio"
+# `video` is gone: this daemon no longer opens the DRM card -- see the
+# display server -- so it has no business with /dev/dri.
+USERADD_PARAM:${PN} = "--system --home /var/lib/libretouch-ctrl --no-create-home \
+                       --shell /sbin/nologin --gid libretouch-ctrl \
+                       --groups batahola-control,input,libretouch-gpio,libretouch-display \
+                       --comment 'libretouch control daemon' libretouch-ctrl"
+
+do_install() {
+    install -d ${D}${bindir}
+    install -m 0755 ${B}/target/${CARGO_TARGET_SUBDIR}/libretouch-ctrl ${D}${bindir}/
+
+    install -d ${D}${systemd_system_unitdir}
+    install -m 0644 ${S}/packaging/systemd/libretouch-ctrl.service \
+        ${D}${systemd_system_unitdir}/libretouch-ctrl.service
+
+    install -d ${D}${nonarch_libdir}/sysusers.d
+    install -m 0644 ${S}/packaging/sysusers/libretouch-ctrl.conf \
+        ${D}${nonarch_libdir}/sysusers.d/libretouch-ctrl.conf
+
+    install -d ${D}${nonarch_libdir}/tmpfiles.d
+    install -m 0644 ${S}/packaging/tmpfiles/libretouch-ctrl.conf \
+        ${D}${nonarch_libdir}/tmpfiles.d/libretouch-ctrl.conf
+
+    # /lib/udev/rules.d rather than /etc: the rule ships with the package, and
+    # the /etc copy is where an installation overrides one.  Same split as
+    # libretouch-ubihealthd.
+    install -d ${D}${nonarch_base_libdir}/udev/rules.d
+    install -m 0644 ${S}/packaging/udev/70-libretouch-ctrl-gpio.rules \
+        ${D}${nonarch_base_libdir}/udev/rules.d/70-libretouch-ctrl-gpio.rules
+
+    install -d ${D}${sysconfdir}/libretouch-ctrl
+    install -m 0644 ${S}/packaging/libretouch-ctrl.toml \
+        ${D}${sysconfdir}/libretouch-ctrl/libretouch-ctrl.toml
+
+    # --- display server ------------------------------------------------
+    # Built from the same cargo workspace, so it costs no extra compile, but
+    # packaged separately: it is an independent daemon with its own lifetime
+    # and starts long before this one.
+    install -m 0755 ${B}/target/${CARGO_TARGET_SUBDIR}/libretouch-displayd \
+        ${D}${bindir}/libretouch-displayd
+
+    install -m 0644 ${S}/packaging/systemd/libretouch-displayd.service \
+        ${D}${systemd_system_unitdir}/libretouch-displayd.service
+
+    install -d ${D}${datadir}/dbus-1/system.d
+    install -m 0644 ${S}/packaging/dbus/org.libretouch.Display.conf \
+        ${D}${datadir}/dbus-1/system.d/org.libretouch.Display.conf
+
+    install -d ${D}${docdir}/libretouch
+    install -m 0644 ${S}/docs/display-server.md \
+        ${D}${docdir}/libretouch/display-server.md
+}
+
+# Split out even though one image serves every machine and both packages
+# always ship together: the two are separate daemons with separate lifetimes,
+# users and units, and a package apiece keeps that visible.  It also keeps the
+# door open for an image that wants the panel without the control daemon
+# (bring-up, a display-only variant) without the recipe having to change.
+PACKAGE_BEFORE_PN = "libretouch-displayd"
+
+SYSTEMD_PACKAGES = "${PN} libretouch-displayd"
+SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service"
+SYSTEMD_SERVICE:libretouch-displayd = "libretouch-displayd.service"
+SYSTEMD_AUTO_ENABLE = "enable"
+
+FILES:libretouch-displayd = " \
+    ${bindir}/libretouch-displayd \
+    ${systemd_system_unitdir}/libretouch-displayd.service \
+    ${datadir}/dbus-1/system.d/org.libretouch.Display.conf \
+    ${docdir}/libretouch/display-server.md \
+"
+
+# The boot animation asset, not the LVGL player: the server decodes the GIF
+# itself.  A missing file is survivable -- the server starts with the panel
+# off and waits for a client -- but a device with no boot splash looks broken.
+#
+# It is installed on machines without an OLED too, and is meant to be: one
+# image serves every device, and the server exits 0 when it finds no panel
+# rather than restarting against hardware that will never appear.  The asset
+# is a few kB, so carrying it there is cheaper than a machine-conditional
+# package set.  See display-server.md, "Devices without a display".
+RDEPENDS:libretouch-displayd = "libretouch-boot-splash-image"
+
+FILES:${PN} = " \
+    ${bindir}/libretouch-ctrl \
+    ${systemd_system_unitdir}/libretouch-ctrl.service \
+    ${nonarch_libdir}/sysusers.d/libretouch-ctrl.conf \
+    ${nonarch_libdir}/tmpfiles.d/libretouch-ctrl.conf \
+    ${nonarch_base_libdir}/udev/rules.d/70-libretouch-ctrl-gpio.rules \
+    ${sysconfdir}/libretouch-ctrl \
+"
+CONFFILES:${PN} = "${sysconfdir}/libretouch-ctrl/libretouch-ctrl.toml"
+
+# The daemon is useless without something to control: it exits its command
+# path immediately if the Batahola bus name is absent.
+#
+# libretouch-displayd is a hard dependency rather than a recommendation: this
+# daemon has no other way to reach the panel now, and the dependency is also
+# what guarantees the libretouch-display group exists before this user joins
+# it at rootfs time.
+RDEPENDS:${PN} = "batahola libretouch-displayd"
+
+COMPATIBLE_MACHINE = "^libretouch-"
