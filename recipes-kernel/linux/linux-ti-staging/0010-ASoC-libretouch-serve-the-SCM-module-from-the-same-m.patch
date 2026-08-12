@@ -31,7 +31,7 @@ from the device tree:
 
 Rename the module to snd-soc-libretouch and the Kconfig symbol to
 SND_SOC_LIBRETOUCH to match, keeping the libretouch,sm2-audio compatible
-and the LibretouchSM2 card name so existing device trees and asound
+and a single "libretouch" card name: the driver serves SCM as well as SM2,
 configuration keep working. A board can override the card name with a
 "model" property.
 
@@ -913,7 +913,7 @@ index 04a1638e409b..8728f19c4e27 100644
 +	 * it so existing asound configuration keeps matching; a board that
 +	 * wants another name sets a "model" property in its sound node.
 +	 */
-+	card->name = "LibretouchSM2";
++	card->name = "libretouch";
 +	ret = snd_soc_of_parse_card_name(card, "model");
 +	if (ret)
 +		return dev_err_probe(dev, ret, "failed to parse card name\n");
