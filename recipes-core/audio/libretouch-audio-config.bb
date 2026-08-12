@@ -6,24 +6,75 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 SRC_URI = "file://asound.conf \
            file://libretouch-audio.conf \
+           file://10-libretouch-rate.conf \
+           file://10-libretouch-rate.toml \
+           file://aux.toml \
+           file://ucm2/libretouch/libretouch.conf \
+           file://ucm2/libretouch/HiFi.conf \
 "
 
 S = "${WORKDIR}"
 
 do_install() {
+    # UCM.  alsa-lib looks the card up twice: once under the card's driver
+    # name in conf.d, once by the path the conf.d entry points at.  Both have
+    # to exist or the lookup fails with -2, which is what PipeWire was hitting
+    # before it fell back to its generic profile.
+    install -d ${D}${datadir}/alsa/ucm2/libretouch
+    install -m 0644 ${WORKDIR}/ucm2/libretouch/libretouch.conf \
+        ${D}${datadir}/alsa/ucm2/libretouch/libretouch.conf
+    install -m 0644 ${WORKDIR}/ucm2/libretouch/HiFi.conf \
+        ${D}${datadir}/alsa/ucm2/libretouch/HiFi.conf
+    install -d ${D}${datadir}/alsa/ucm2/conf.d/libretouch
+    ln -sf ../../libretouch/libretouch.conf \
+        ${D}${datadir}/alsa/ucm2/conf.d/libretouch/libretouch.conf
+
     install -d ${D}${sysconfdir}
     install -m 0644 ${WORKDIR}/asound.conf ${D}${sysconfdir}/asound.conf
     install -d ${D}${sysconfdir}/modules-load.d
     install -m 0644 ${WORKDIR}/libretouch-audio.conf \
         ${D}${sysconfdir}/modules-load.d/libretouch-audio.conf
+
+    # The 46875 Hz codec rate again, for the two consumers that cannot read
+    # asound.conf: the PipeWire graph and the Batahola sink.  Kept here rather
+    # than in their own recipes so the number lives in one place -- three
+    # copies that can disagree is how a 0.16% pitch error gets shipped.
+    install -d ${D}${sysconfdir}/pipewire/pipewire.conf.d
+    install -m 0644 ${WORKDIR}/10-libretouch-rate.conf \
+        ${D}${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf
+
+    install -d ${D}${sysconfdir}/batahola/config.d
+    install -m 0644 ${WORKDIR}/10-libretouch-rate.toml \
+        ${D}${sysconfdir}/batahola/config.d/10-libretouch-rate.toml
+
+    # The aux plugin's own settings.  Not a config.d drop-in: plugin settings
+    # are one whole file per plugin, and Batahola ships plugins.d empty, so
+    # without this the plugin runs on its reference board's node name and
+    # rate.  Here rather than in the batahola recipe because the node name is
+    # derived from the UCM profile installed above -- the two have to move
+    # together.
+    install -d ${D}${sysconfdir}/batahola/plugins.d
+    install -m 0644 ${WORKDIR}/aux.toml \
+        ${D}${sysconfdir}/batahola/plugins.d/aux.toml
 }
 
 FILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
+    ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
+    ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
+    ${sysconfdir}/batahola/plugins.d/aux.toml \
+    ${datadir}/alsa/ucm2/libretouch \
+    ${datadir}/alsa/ucm2/conf.d/libretouch \
 "
+
+# UCM describes the board, not a preference, so it ships under ${datadir}
+# and is deliberately absent from CONFFILES: an update should replace it.
 
 CONFFILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
+    ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
+    ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
+    ${sysconfdir}/batahola/plugins.d/aux.toml \
 "

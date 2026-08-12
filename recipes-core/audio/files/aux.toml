@@ -1,0 +1,51 @@
+# Aux-in settings for this board.
+#
+# Batahola ships plugins.d empty and the aux plugin falls back to
+# Settings::default(), which describes Batahola's own reference board rather
+# than a SoundTouch. Two of those defaults are wrong here, and both fail
+# quietly, so the whole file is provided rather than left to the defaults.
+#
+# Only the keys that differ from the plugin's defaults are set. The plugin
+# parses with deny_unknown_fields, so a typo here is a startup failure on the
+# device, not a silently ignored line.
+
+# The node the daemon links for capture.
+#
+# This name is not arbitrary and it is not Batahola's to know: it is produced
+# by the UCM profile in this same recipe. "libretouch" is the card name (set
+# by the ASoC machine driver, shared by SM2 and SCM), "HiFi" is the verb, and
+# the __hw_libretouch_0__source suffix is what alsa-lib's UCM support makes of
+# it. Change ucm2/libretouch/*.conf or the card name and this must change with
+# them -- which is exactly why it lives next to them.
+#
+# The default, alsa_input.platform-codec.analog-stereo, is the name PipeWire
+# invents when no UCM profile matches. Confirm with `pw-dump | grep node.name`
+# or by running the daemon with --log debug, which prints every node it saw.
+node_match_key = "node.name"
+node_match_value = "alsa_input.platform-sound.HiFi__hw_libretouch_0__source"
+
+# The rate the ADC actually runs at.
+#
+# The aux plugin defaults to 46800 Hz, the reference board's rate. This device
+# runs the AIC3256 at 46875 Hz for capture and playback alike -- the same
+# number pinned in asound.conf, 10-libretouch-rate.conf and
+# 10-libretouch-rate.toml, for the same reason.
+#
+# It matters more here than the 0.16% suggests. ClockClass only bypasses
+# conversion "at a matching rate" (see can_bypass_at_matching_rate in
+# batahola-core), so declaring 46800 against a 46875 sink means the aux path
+# is resampled rather than passed through -- losing the zero-conversion fast
+# path that is the entire reason aux is cheap on this board -- and resampled
+# by a ratio derived from a rate the hardware never ran, which is heard as a
+# pitch error rather than reported as one.
+rate_hz = 46875
+
+# The ADC and the DAC hang off the same master clock: one AIC3256, one MCLK.
+# That is what makes the fast path above exact and permanently stable rather
+# than merely close.
+#
+# Stated explicitly even though it matches the current default. It is a fact
+# about this hardware, and the cost of it silently becoming false is drift and
+# dropouts every few minutes -- not something to leave resting on an upstream
+# default staying put.
+aux_shares_mclk = true

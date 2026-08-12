@@ -1,0 +1,12 @@
+# SoundTouch SM2 sink rate for Batahola.
+#
+# Batahola's shipped config.toml says 46800 Hz, which is what its own
+# reference board runs.  This device does not: the AIC3256 runs at 46875 Hz
+# (see asound.conf and 10-libretouch-rate.conf).  The two are only 0.16%
+# apart, which is exactly the kind of gap that does not fail loudly -- it
+# plays, slightly sharp, and drifts about 1.6 seconds every thousand.
+#
+# A drop-in rather than an edit to config.toml: that file belongs to the
+# batahola package, and config.d is what it provides for this.
+[sink]
+rate_hz = 46875
