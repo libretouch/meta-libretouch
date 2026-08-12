@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 12 Aug 2026 10:00:00 +0000
+Subject: [PATCH] ASoC: aic3256: publish the playback volume dB scale
+
+PCM Playback Volume carries no TLV, so nothing downstream can learn what
+its 0..100 index means.  The index is not a linear gain: it selects an
+entry of libretouch_aic3256_gain_table, which is piecewise-linear in dB --
+the taper the stock firmware shipped.  Capture Volume already declares its
+scale; playback never did.
+
+Without it PipeWire falls back to mapping its own volume linearly onto the
+raw range, and lands nowhere near where it aimed.  Measured on the device:
+asking for 0.75 amplitude (-2.5 dB) selected index 91, which is -5.6 dB,
+and asking for the middle of a slider (-18.1 dB) selected index 50, which
+is -31.3 dB.  The error grows toward the quiet end and reaches 16 dB.  That
+is most of the reason the volume control felt wrong rather than merely
+disagreeing with what the UI displayed.
+
+Declare the law as a DB_RANGE mirroring gain_dB(), with the steps rounded
+to the hundredths of a dB that TLV can express.  The published curve is
+then within 0.25 dB of the table everywhere, which is inaudible and smaller
+than the ladder's own 0.625 dB spacing -- evaluated against every entry of
+the table, the rounding never changes which index userspace selects, while
+the end-to-end error drops from 16 dB to 0.23 dB.
+
+Index 0 is declared mute rather than a small gain, which is what the table
+holds there.
+
+---
+ sound/soc/codecs/libretouch-aic3256.c | 33 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 32 insertions(+), 1 deletion(-)
+
+--- a/sound/soc/codecs/libretouch-aic3256.c
++++ b/sound/soc/codecs/libretouch-aic3256.c
+@@ -861,6 +861,35 @@
+ /* ADC digital volume, P0/R83-84: -12 .. +20 dB in 0.5 dB steps */
+ static DECLARE_TLV_DB_SCALE(tlv_capture_vol, -1200, 50, 0);
+ 
++/*
++ * Playback volume: the dB law of libretouch_aic3256_gain_table, published so
++ * userspace can use it.
++ *
++ * The index is not a linear gain -- it is piecewise-linear in dB, the taper
++ * the stock firmware shipped -- but without TLV nothing downstream can know
++ * that.  PipeWire then falls back to mapping its own volume linearly onto the
++ * raw 0..100 range, which lands far from where it aimed: asking for -18 dB
++ * selects index 50, and index 50 is -31.25 dB.  Measured on the device before
++ * this control gained a scale, the error reached 16 dB toward the quiet end,
++ * which is most of the reason the volume control felt wrong rather than
++ * merely mislabelled.
++ *
++ * The segments mirror gain_dB() above, with the steps rounded to the
++ * hundredths of a dB that TLV can express: 0.885 becomes 0.88 and 0.625
++ * becomes 0.62.  The published curve is then within 0.25 dB of the table
++ * everywhere.  That is inaudible, and it is smaller than the 0.625 dB spacing
++ * of the ladder itself -- checked against every entry of the table, the
++ * rounding never changes which index userspace selects.
++ *
++ * Index 0 is a real mute: the table is 0x000000 there, not a small gain.
++ */
++static const DECLARE_TLV_DB_RANGE(tlv_playback_vol,
++	0,   0, TLV_DB_SCALE_ITEM(TLV_DB_GAIN_MUTE, 0, 1),
++	1,   9, TLV_DB_SCALE_ITEM(-8688, 245, 0),
++	10, 49, TLV_DB_SCALE_ITEM(-6638, 88, 0),
++	50, 100, TLV_DB_SCALE_ITEM(-3100, 62, 0)
++);
++
+ /* ALSA 0..64 maps to ADC register (value - LIBRETOUCH_AIC3256_ADCVOL_0DB) */
+ #define LIBRETOUCH_AIC3256_ADCVOL_MAX	64
+ #define LIBRETOUCH_AIC3256_ADCVOL_0DB	24
+@@ -970,10 +999,12 @@
+ 	{
+ 		.iface		= SNDRV_CTL_ELEM_IFACE_MIXER,
+ 		.name		= "PCM Playback Volume",
+-		.access		= SNDRV_CTL_ELEM_ACCESS_READWRITE,
++		.access		= SNDRV_CTL_ELEM_ACCESS_READWRITE |
++				  SNDRV_CTL_ELEM_ACCESS_TLV_READ,
+ 		.info		= spotty_vol_info,
+ 		.get		= spotty_vol_get,
+ 		.put		= spotty_vol_put,
++		.tlv.p		= tlv_playback_vol,
+ 	},
+ 	{
+ 		.iface		= SNDRV_CTL_ELEM_IFACE_MIXER,

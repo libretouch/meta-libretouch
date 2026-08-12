@@ -19,6 +19,7 @@ SRC_URI += " \
     file://0016-ASoC-libretouch-keep-Rhino-converters-active.patch \
     file://0017-ASoC-aic3256-preserve-firmware-power-policy.patch \
     file://0018-ASoC-aic3256-commit-adaptive-volume-buffers.patch \
+    file://0019-ASoC-aic3256-publish-the-playback-volume-dB-scale.patch \
 "
 # Kernel configuration for the libretouch machines is declared by the machine
 # confs: one shared baseline (LIBRETOUCH_KERNEL_DEFCONFIG) plus whatever
