@@ -94,12 +94,12 @@ USERADD_PACKAGES = "${PN} libretouch-displayd"
 # libretouch-ctrl depends on displayd, which is what orders the two preinsts.
 GROUPADD_PARAM:libretouch-displayd = "--system libretouch-display"
 
-GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio"
+GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio; --system libretouch-led"
 # `video` is gone: this daemon no longer opens the DRM card -- see the
 # display server -- so it has no business with /dev/dri.
 USERADD_PARAM:${PN} = "--system --home /var/lib/libretouch-ctrl --no-create-home \
                        --shell /sbin/nologin --gid libretouch-ctrl \
-                       --groups batahola-control,input,libretouch-gpio,libretouch-display \
+                       --groups batahola-control,input,libretouch-gpio,libretouch-display,libretouch-led \
                        --comment 'libretouch control daemon' libretouch-ctrl"
 
 do_install() {
