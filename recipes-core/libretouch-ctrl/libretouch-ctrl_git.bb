@@ -3,7 +3,9 @@ SUMMARY = "libretouch device control daemon"
 DESCRIPTION = "The daemon that turns the hardware into playback control: it \
 reads the keypad, the GPIO buttons and the IR remote, holds the amplifier \
 standby line, draws the front display through libretouch-displayd, and issues \
-commands to Batahola over the D-Bus control interface.  It runs unprivileged \
+commands to Batahola over the D-Bus control interface.  It also owns BlueZ's \
+pairing agent so the confirmation passkey follows the same display policy. \
+It runs unprivileged \
 and reaches \
 the daemon as a member of the batahola-control group, which may drive \
 playback but may not impersonate the daemon or a plugin."
@@ -193,6 +195,6 @@ CONFFILES:${PN} = "${sysconfdir}/libretouch-ctrl/libretouch-ctrl.toml"
 # daemon has no other way to reach the panel now, and the dependency is also
 # what guarantees the libretouch-display group exists before this user joins
 # it at rootfs time.
-RDEPENDS:${PN} = "batahola libretouch-displayd"
+RDEPENDS:${PN} = "batahola bluez5 libretouch-bluetooth-config libretouch-displayd"
 
 COMPATIBLE_MACHINE = "^libretouch-"
