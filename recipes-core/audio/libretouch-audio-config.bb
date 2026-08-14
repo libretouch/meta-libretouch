@@ -7,6 +7,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = "file://asound.conf \
            file://libretouch-audio.conf \
            file://10-libretouch-rate.conf \
+           file://20-libretouch-alsa.conf \
            file://10-libretouch-rate.toml \
            file://aux.toml \
            file://ucm2/libretouch/libretouch.conf \
@@ -43,6 +44,10 @@ do_install() {
     install -m 0644 ${WORKDIR}/10-libretouch-rate.conf \
         ${D}${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf
 
+    install -d ${D}${sysconfdir}/wireplumber/wireplumber.conf.d
+    install -m 0644 ${WORKDIR}/20-libretouch-alsa.conf \
+        ${D}${sysconfdir}/wireplumber/wireplumber.conf.d/20-libretouch-alsa.conf
+
     install -d ${D}${sysconfdir}/batahola/config.d
     install -m 0644 ${WORKDIR}/10-libretouch-rate.toml \
         ${D}${sysconfdir}/batahola/config.d/10-libretouch-rate.toml
@@ -62,6 +67,7 @@ FILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
+    ${sysconfdir}/wireplumber/wireplumber.conf.d/20-libretouch-alsa.conf \
     ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
     ${sysconfdir}/batahola/plugins.d/aux.toml \
     ${datadir}/alsa/ucm2/libretouch \
@@ -75,6 +81,7 @@ CONFFILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
+    ${sysconfdir}/wireplumber/wireplumber.conf.d/20-libretouch-alsa.conf \
     ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
     ${sysconfdir}/batahola/plugins.d/aux.toml \
 "
