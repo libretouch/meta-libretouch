@@ -34,6 +34,8 @@
 # bbappend), udev (device discovery), volume, and pw-cat/sndfile/readline,
 # which are how pw-play and pw-cli let you prove the graph works by hand
 # during bring-up.  Drop that last group once the audio path is trusted.
+PACKAGECONFIG:append = " bluez-lc3"
+
 PACKAGECONFIG:remove = " \
     vulkan \
     gstreamer \
