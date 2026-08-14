@@ -1,0 +1,62 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+set -eu
+
+bluetoothd=/usr/libexec/bluetooth/bluetoothd
+runtime_dir=/run/libretouch-bluetooth
+iso_socket_uuid=6fbaf188-05e0-496a-9885-d6ddfdb4e03e
+selected=
+le_audio=false
+
+# A BAP sink is the CIS Peripheral. Test the controller feature itself rather
+# than its Core version: the Bluetooth 5.2 specification does not make every
+# isochronous role mandatory. The fourth LE feature octet's 0x20 bit is
+# HCI_LE_CIS_PERIPHERAL in Linux's include/net/bluetooth/hci.h.
+for features in /sys/kernel/debug/bluetooth/hci*/features; do
+    [ -r "$features" ] || continue
+    controller=${features%/features}
+    controller=${controller##*/}
+    cis_octet=$(awk '$1 == "LE:" { print $5; exit }' "$features")
+    case "$cis_octet" in
+        [0-9a-fA-F][0-9a-fA-F])
+            if [ $((0x$cis_octet & 0x20)) -ne 0 ]; then
+                selected=$controller
+                le_audio=true
+                break
+            fi
+            ;;
+    esac
+done
+
+# No ISO-capable upgrade is present. Prefer the first controller, which is the
+# onboard UART radio on existing boards, and expose classic A2DP only.
+if [ -z "$selected" ]; then
+    for controller_path in /sys/class/bluetooth/hci*; do
+        [ -d "$controller_path" ] || continue
+        selected=${controller_path##*/}
+        break
+    done
+fi
+
+mkdir -p "$runtime_dir"
+if [ -n "$selected" ]; then
+    for controller_path in /sys/class/bluetooth/hci*; do
+        [ -d "$controller_path" ] || continue
+        controller=${controller_path##*/}
+        if [ "$controller" = "$selected" ]; then
+            hciconfig "$controller" up
+        else
+            hciconfig "$controller" down || true
+        fi
+    done
+    printf '/org/bluez/%s\n' "$selected" > "$runtime_dir/adapter-path"
+fi
+
+if $le_audio; then
+    echo "libretouch: enabling LE Audio on $selected" >&2
+    exec "$bluetoothd" --experimental --kernel="$iso_socket_uuid"
+fi
+
+echo "libretouch: using classic Bluetooth on ${selected:-no-controller}" >&2
+exec "$bluetoothd"

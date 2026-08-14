@@ -7,15 +7,18 @@ supplies a main.conf describing a loudspeaker.  The pairing agent and its \
 displayed passkey are owned by libretouch-ctrl so pairing UI and BlueZ policy \
 cannot get out of sync. \
 \
-The audio path itself needs nothing here: WirePlumber enables the a2dp_sink \
-role by default and the bluez5 SPA plugin carries the codecs, so a paired \
-phone appears as a PipeWire node that Batahola's bluetooth plugin picks up."
+The WirePlumber policy exposes A2DP and BAP sink roles.  A startup wrapper \
+selects one Bluetooth controller and enables BlueZ's experimental BAP and ISO \
+interfaces only when that controller reports CIS Peripheral support, allowing \
+an ISO-capable USB adapter to upgrade devices with an older onboard radio."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 SRC_URI = " \
     file://main.conf \
     file://50-libretouch-bluetooth.conf \
+    file://libretouch-bluetoothd \
+    file://10-libretouch-controller.conf \
 "
 
 S = "${WORKDIR}"
@@ -31,11 +34,22 @@ do_install() {
     install -d ${D}${sysconfdir}/wireplumber/wireplumber.conf.d
     install -m 0644 ${WORKDIR}/50-libretouch-bluetooth.conf \
         ${D}${sysconfdir}/wireplumber/wireplumber.conf.d/50-libretouch-bluetooth.conf
+
+    # Select one controller and gate BlueZ's experimental BAP/ISO interfaces
+    # on the controller's actual CIS Peripheral feature bit.
+    install -d ${D}${libexecdir}
+    install -m 0755 ${WORKDIR}/libretouch-bluetoothd \
+        ${D}${libexecdir}/libretouch-bluetoothd
+    install -d ${D}${systemd_system_unitdir}/bluetooth.service.d
+    install -m 0644 ${WORKDIR}/10-libretouch-controller.conf \
+        ${D}${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf
 }
 
 FILES:${PN} = " \
     ${sysconfdir}/bluetooth/main.conf \
     ${sysconfdir}/wireplumber/wireplumber.conf.d/50-libretouch-bluetooth.conf \
+    ${libexecdir}/libretouch-bluetoothd \
+    ${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf \
 "
 
 CONFFILES:${PN} = " \
@@ -44,6 +58,6 @@ CONFFILES:${PN} = " \
 "
 
 # WirePlumber reads the drop-in; without it installed the file is inert.
-RDEPENDS:${PN} += "wireplumber"
+RDEPENDS:${PN} += "bluez5 wireplumber"
 
 COMPATIBLE_MACHINE = "^libretouch-"
