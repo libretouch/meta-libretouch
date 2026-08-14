@@ -250,7 +250,7 @@ index 000000000000..6e6059e80290
 +		"mute_out", /* 72, gpio2_8 */
 +		"rled6", /* 73, gpio2_9 */
 +		"dac_adc_reset", /* 74, gpio2_10 */
-+		"ampstby", /* 75, gpio2_11 */
++		"amp_enable", /* 75, gpio2_11; high enables the amplifier */
 +		"rled5", /* 76, gpio2_12 */
 +		"psm_disable", /* 77, gpio2_13 */
 +		"",
@@ -973,7 +973,7 @@ index 000000000000..8606824b3ac0
 +		"mute_out", /* 72, gpio2_8 */
 +		"oled_reset", /* 73, gpio2_9 */
 +		"dac_adc_reset", /* 74, gpio2_10 */
-+		"ampstby", /* 75, gpio2_11 */
++		"amp_enable", /* 75, gpio2_11; high enables the amplifier */
 +		"oled_d_c", /* 76, gpio2_12 */
 +		"psm_disable", /* 77, gpio2_13 */
 +		"",
@@ -1625,7 +1625,7 @@ index 0dd46f1eebd1..e1c97a105ab1 100644
 -		"mute_out", /* 72, gpio2_8 */
 -		"oled_reset", /* 73, gpio2_9 */
 -		"dac_adc_reset", /* 74, gpio2_10 */
--		"ampstby", /* 75, gpio2_11 */
+-		"amp_enable", /* 75, gpio2_11; high enables the amplifier */
 -		"oled_d_c", /* 76, gpio2_12 */
 -		"psm_disable", /* 77, gpio2_13 */
 -		"",

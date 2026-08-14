@@ -230,7 +230,7 @@ index 000000000000..b3a0d3aa423e
 +		"",
 +		"",
 +		"",
-+		"ampstby", /* 55, gpio1_23 */
++		"amp_enable", /* 55, gpio1_23; high enables the amplifier */
 +		"ampfault", /* 56, gpio1_24 */
 +		"",
 +		"",
