@@ -211,6 +211,12 @@ install_boot_dtbs() {
 # independent guards.
 IMAGE_INSTALL:append:libretouch-nand = " libretouch-slot-finalize"
 
+# Netboot is the attended hardware-test image.  Pair this with the uinput
+# module from libretouch-debug.cfg so SSH-driven tests can exercise the same
+# evdev long-press path as the physical keypad.  Production NAND images get
+# neither the module nor these tools.
+IMAGE_INSTALL:append:libretouch-net = " evemu-tools"
+
 export IMAGE_BASENAME = "libretouch-image${ARAGO_IMAGE_SUFFIX}"
 
 # No IMAGE_FSTYPES here: the output format follows the boot medium, so every
