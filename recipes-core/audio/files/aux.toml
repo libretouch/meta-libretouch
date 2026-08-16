@@ -12,17 +12,26 @@
 # The node the daemon links for capture.
 #
 # This name is not arbitrary and it is not Batahola's to know: it is produced
-# by the UCM profile in this same recipe. "libretouch" is the card name (set
-# by the ASoC machine driver, shared by SM2 and SCM), "HiFi" is the verb, and
-# the __hw_libretouch_0__source suffix is what alsa-lib's UCM support makes of
-# it. Change ucm2/libretouch/*.conf or the card name and this must change with
-# them -- which is exactly why it lives next to them.
+# by the UCM profile in this same recipe. "HiFi" is the verb and "Line" is the
+# SectionDevice, both from ucm2/libretouch/HiFi.conf. Change those or the card
+# name and this must change with them -- which is exactly why it lives next to
+# them.
+#
+# It is spelled the ACP way on purpose. PipeWire 1.0.9 with WirePlumber 0.5.1
+# opened the card by raw PCM and called this node
+# alsa_input.platform-sound.HiFi__hw_libretouch_0__source; 1.6.8 with 0.5.14
+# goes through the ALSA card profile instead (object.path moved from
+# alsa:pcm:0:hw:libretouch,0:playback to alsa:acp:libretouch:0:playback) and
+# names devices after the UCM verb and device. A stale name here does not
+# fail loudly: the daemon logs "node match registered; no node in the graph
+# matches it yet" once and aux is then silently dead.
 #
 # The default, alsa_input.platform-codec.analog-stereo, is the name PipeWire
-# invents when no UCM profile matches. Confirm with `pw-dump | grep node.name`
-# or by running the daemon with --log debug, which prints every node it saw.
+# invents when no UCM profile matches. Confirm with `pw-cli ls Node | grep
+# node.name` or by running the daemon with --log debug, which prints every
+# node it saw.
 node_match_key = "node.name"
-node_match_value = "alsa_input.platform-sound.HiFi__hw_libretouch_0__source"
+node_match_value = "alsa_input.platform-sound.HiFi__Line__source"
 
 # The rate the ADC actually runs at.
 #
