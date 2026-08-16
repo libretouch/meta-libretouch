@@ -25,7 +25,8 @@
 #   avahi      mDNS, and raop needs OpenSSL with it -- both only serve
 #   raop       AirPlay discovery, which Batahola does not implement.
 #   webrtc-echo-cancelling
-#              webrtc-audio-processing-1, for conferencing echo cancellation
+#              webrtc-audio-processing (-1 on 1.0.x, -2 from 1.6, and this
+#              tree's meta-oe has no -2), for conferencing echo cancellation
 #              on a device with no microphone.
 #
 # Deliberately kept: alsa (the sink binds an ALSA device), bluez and its
@@ -34,7 +35,11 @@
 # bbappend), udev (device discovery), volume, and pw-cat/sndfile/readline,
 # which are how pw-play and pw-cli let you prove the graph works by hand
 # during bring-up.  Drop that last group once the audio path is trusted.
-PACKAGECONFIG:append = " bluez-lc3"
+#
+# bluez-aac is not in the recipe's own default because upstream gates it on
+# the bare "commercial" licence flag, which the distro deliberately does not
+# grant -- see libretouch.conf. aptX arrives with the recipe default.
+PACKAGECONFIG:append = " bluez-lc3 bluez-aac"
 
 PACKAGECONFIG:remove = " \
     vulkan \
