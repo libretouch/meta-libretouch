@@ -10,3 +10,10 @@
 # batahola package, and config.d is what it provides for this.
 [sink]
 rate_hz = 46875
+
+# Note on the quantum: Batahola's `[sink] quantum_frames` is *inert*. It is
+# only consumed by `sink_properties()`, which describes a sink this process
+# would create -- and nothing calls `create_object` with it, so it never
+# reaches the graph. Setting it here would look like it worked and change
+# nothing. The quantum that actually applies is the floor in
+# 10-libretouch-rate.conf; the same is true of `force_rate`.
