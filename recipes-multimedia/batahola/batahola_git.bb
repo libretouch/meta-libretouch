@@ -197,7 +197,11 @@ FILES:${PN}-plugin-http-stream = "${libexecdir}/batahola/batahola-plugin-http_st
 # wireplumber is a runtime dependency rather than a build one: PipeWire
 # without a session manager starts and then does nothing, because nothing
 # creates the device nodes the daemon links against.
-RDEPENDS:${PN} = "pipewire wireplumber dbus"
+#
+# The daemon needs a system bus, not a particular implementation: the
+# distro's choice is taken (Arago selects dbus-broker, which conflicts with
+# the dbus-daemon package, so naming "dbus" here makes the image unsolvable).
+RDEPENDS:${PN} = "pipewire wireplumber ${VIRTUAL-RUNTIME_dbus}"
 
 RDEPENDS:${PN}-plugin-aux = "${PN}"
 # The Bluetooth plugin drives BlueZ over the system bus; without bluez5 the

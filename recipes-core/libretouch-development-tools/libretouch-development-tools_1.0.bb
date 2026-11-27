@@ -6,6 +6,8 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 SRC_URI = "file://setup-opkg"
 
+S = "${UNPACKDIR}"
+
 do_install() {
     install -d ${D}${sbindir}
     install -m 0755 ${UNPACKDIR}/setup-opkg ${D}${sbindir}/setup-opkg

@@ -78,6 +78,18 @@ export CARGO_PROFILE_RELEASE_STRIP = "false"
 # sysroot's bundle, and without one the crates.io TLS handshake fails.
 DEPENDS += "ca-certificates-native"
 
+# The crates live in ${CARGO_HOME}, outside ${S} and ${B}, so the default
+# DEBUG_PREFIX_MAP does not cover them.  rustc's own remap takes all of
+# ${WORKDIR}, but crates with C or assembly parts (ring) are built by cc-rs
+# with the target gcc and CFLAGS, and those objects would keep the build
+# path in their debug info and fail the buildpaths QA check.  This maps them
+# to where rustc already puts the Rust side.
+#
+# Set as the :toolchain-gcc override because rust-common.bbclass empties that
+# override (dropping gcc.bbclass's -fcanon-prefix-map, Yocto bug 15976), and a
+# plain assignment loses to it.  -fcanon-prefix-map stays out.
+DEBUG_PREFIX_MAP_EXTRA:toolchain-gcc = "-ffile-prefix-map=${CARGO_HOME}=${TARGET_DBGSRC_DIR}/sources/cargo_home"
+
 # --- Users -----------------------------------------------------------------
 #
 # libretouch-gpio owns the gpiochip nodes (see the udev rule); batahola-control

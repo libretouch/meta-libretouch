@@ -22,12 +22,11 @@ inherit pkgconfig
 S = "${UNPACKDIR}"
 
 do_compile() {
-    # liblvgl.so compiles in DRM/KMS support but its own cmake link step
-    # doesn't add -ldrm (its config header is patched in after cmake's
-    # configure step already decided the link libraries), leaving drmMode*
-    # symbols undefined in liblvgl.so. Link libdrm here directly so the
-    # final executable resolves them.
-    ${CC} ${CFLAGS} `pkg-config --cflags lvgl` \
+    # LVGL's DRM headers include <xf86drmMode.h>, which needs libdrm's own
+    # include directory, so libdrm's cflags are passed alongside lvgl's.
+    # libdrm is also linked directly so the drmMode* symbols used by
+    # liblvgl.so's DRM/KMS driver resolve in the final executable.
+    ${CC} ${CFLAGS} `pkg-config --cflags lvgl libdrm` \
         -o libretouch-gif-player libretouch-gif-player.c \
         `pkg-config --libs lvgl libdrm` ${LDFLAGS}
 }

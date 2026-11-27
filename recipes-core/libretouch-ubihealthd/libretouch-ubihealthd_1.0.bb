@@ -17,6 +17,8 @@ SRC_URI = " \
     file://99-libretouch-ubi-scrub.rules \
 "
 
+S = "${UNPACKDIR}"
+
 inherit systemd
 
 # Only the attach helper is enabled here.  The scrubbers are template instances

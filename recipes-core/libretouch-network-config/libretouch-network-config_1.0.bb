@@ -11,6 +11,8 @@ SRC_URI = " \
     file://10-dhcp-client-id.conf \
 "
 
+S = "${UNPACKDIR}"
+
 # systemd_unitdir, not systemd_system_unitdir: .link and .network files are read
 # from <unitdir>/network by systemd-udevd and systemd-networkd, whereas
 # systemd_system_unitdir is where service units go and neither daemon looks

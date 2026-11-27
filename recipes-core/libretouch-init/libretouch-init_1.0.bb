@@ -5,6 +5,8 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 SRC_URI = "file://init.sh"
 
+S = "${UNPACKDIR}"
+
 do_install() {
     install -d ${D}${base_sbindir}
     install -m 0755 ${UNPACKDIR}/init.sh ${D}${base_sbindir}/libretouch-init.sh

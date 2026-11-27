@@ -229,7 +229,7 @@ if [ -z "$ROOT_SOURCE" ]; then
             COUNT=$((COUNT + 1))
             sleep 1
         done
-        ifconfig usb0 up || echo "WARNING: failed to bring up usb0"
+        ip link set usb0 up || echo "WARNING: failed to bring up usb0"
         udhcpc -i usb0 -n -q -t 5 || echo "WARNING: udhcpc failed on usb0"
 
         NFS_SERVER_PATH=${NFSROOT%%,*}
