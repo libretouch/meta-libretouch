@@ -19,6 +19,6 @@ FILES:${PN} += "${sysconfdir}/systemd/system.conf.d/90-watchdog.conf"
 
 do_install:append() {
 	# Install with higher priority number so our settings override the defaults
-	install -D -m0644 ${WORKDIR}/journald.conf ${D}${systemd_unitdir}/journald.conf.d/99-meta-libretouch-ram.conf
-	install -D -m0644 ${WORKDIR}/watchdog.conf ${D}${sysconfdir}/systemd/system.conf.d/90-watchdog.conf
+	install -D -m0644 ${UNPACKDIR}/journald.conf ${D}${systemd_unitdir}/journald.conf.d/99-meta-libretouch-ram.conf
+	install -D -m0644 ${UNPACKDIR}/watchdog.conf ${D}${sysconfdir}/systemd/system.conf.d/90-watchdog.conf
 }

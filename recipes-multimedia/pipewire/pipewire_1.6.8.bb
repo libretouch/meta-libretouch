@@ -1,16 +1,12 @@
-# Carried from meta-openembedded's wrynose branch, unmodified except for the
-# two lines marked "scarthgap" below (libfreeaptx, which the aptX codec
-# needs, is carried in this layer for the same reason).
+# Carried verbatim from meta-openembedded's wrynose branch (commit fe9c4efc8e,
+# "pipewire: update 1.6.7 -> 1.6.8"), one stable update ahead of the
+# meta-openembedded revision the TI SDK release pins, which still has 1.6.6.
+# The audio path was brought up and tuned on 1.6.8, so moving the tree to the
+# SDK's pin is not allowed to step PipeWire back.
 #
-# This tree is scarthgap, whose meta-oe pins PipeWire 1.0.9, and 1.0.9
-# segfaults in its ALSA plugin the moment the aux
-# capture node joins the graph and the sink becomes its follower -- it takes
-# WirePlumber and Batahola with it every time.  The fixes for that landed in
-# the 1.4 series and were never backported to 1.0.x.
-#
-# Re-sync this file (and the WirePlumber one beside it) with meta-oe whenever
-# the tree moves to a release that carries a new enough PipeWire, and delete
-# both once meta-oe's own version is at least this one.
+# Delete this file (and pipewire/ beside it) once meta-oe's own version is at
+# least this one.  WirePlumber is not carried: meta-oe's 0.5.14 is the one this
+# was tested with.
 
 SUMMARY     = "Multimedia processing server for Linux"
 DESCRIPTION = "Linux server for handling and routing audio and video streams between applications and multimedia I/O devices"
@@ -28,13 +24,8 @@ DEPENDS = "dbus"
 
 SRCREV = "b741e0c74f5436f0c925f7741140db0efd32cf4e"
 BRANCH = "${@oe.utils.trim_version('${PV}', 2)}"
-# scarthgap: bitbake 2.8's git fetcher has no `tag=` parameter; SRCREV
-# already pins the revision, and it is the 1.6.8 tag.
-SRC_URI = "git://gitlab.freedesktop.org/pipewire/pipewire.git;branch=${BRANCH};protocol=https"
+SRC_URI = "git://gitlab.freedesktop.org/pipewire/pipewire.git;branch=${BRANCH};protocol=https;tag=${PV}"
 SRC_URI += "file://0002-spa-plugins-alsa-acp-compat.h-p-is-already-const-do-.patch"
-
-# scarthgap: newer oe-core unpacks into UNPACKDIR and derives S from it.
-S = "${WORKDIR}/git"
 
 inherit meson pkgconfig systemd gettext useradd
 

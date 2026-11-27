@@ -1,4 +1,4 @@
-From ef4751c712a02b589e5b60eefcda3b5576ff25da Mon Sep 17 00:00:00 2001
+From 0194443a513ecd40a8ff98588deecf16543eb44f Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:05 +0000
 Subject: [PATCH] usb: musb: add GPIO-muxed OTG support and suspend handling
@@ -34,10 +34,10 @@ index 654ffc62d013..2d99e924f9d2 100644
  The controller should have an "usb" alias numbered properly in the alias
  node.
 diff --git a/drivers/usb/musb/musb_core.c b/drivers/usb/musb/musb_core.c
-index b24adb5b399f..4f71c4c4dc3c 100644
+index c7234b236971..1a82dbf5591f 100644
 --- a/drivers/usb/musb/musb_core.c
 +++ b/drivers/usb/musb/musb_core.c
-@@ -1221,6 +1221,7 @@ void musb_start(struct musb *musb)
+@@ -1222,6 +1222,7 @@ void musb_start(struct musb *musb)
  	musb_platform_enable(musb);
  	musb_writeb(regs, MUSB_DEVCTL, devctl);
  }
@@ -45,7 +45,7 @@ index b24adb5b399f..4f71c4c4dc3c 100644
  
  /*
   * Make the HDRC stop (disable interrupts, etc.);
-@@ -1872,6 +1873,7 @@ mode_store(struct device *dev, struct device_attribute *attr,
+@@ -1873,6 +1874,7 @@ mode_store(struct device *dev, struct device_attribute *attr,
  	unsigned long	flags;
  	int		status;
  
@@ -53,7 +53,7 @@ index b24adb5b399f..4f71c4c4dc3c 100644
  	spin_lock_irqsave(&musb->lock, flags);
  	if (sysfs_streq(buf, "host"))
  		status = musb_platform_set_mode(musb, MUSB_HOST);
-@@ -1882,6 +1884,7 @@ mode_store(struct device *dev, struct device_attribute *attr,
+@@ -1883,6 +1885,7 @@ mode_store(struct device *dev, struct device_attribute *attr,
  	else
  		status = -EINVAL;
  	spin_unlock_irqrestore(&musb->lock, flags);
@@ -62,19 +62,19 @@ index b24adb5b399f..4f71c4c4dc3c 100644
  	return (status == 0) ? n : status;
  }
 diff --git a/drivers/usb/musb/musb_dsps.c b/drivers/usb/musb/musb_dsps.c
-index 9c7a8bbc0542..23e87837d141 100644
+index a08ce96c08d3..087d4c43d05c 100644
 --- a/drivers/usb/musb/musb_dsps.c
 +++ b/drivers/usb/musb/musb_dsps.c
-@@ -24,6 +24,8 @@
- #include <linux/usb/usb_phy_generic.h>
+@@ -25,6 +25,8 @@
  #include <linux/platform_data/usb-omap.h>
  #include <linux/sizes.h>
+ #include <linux/string_choices.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/workqueue.h>
  
  #include <linux/of.h>
  #include <linux/of_address.h>
-@@ -33,6 +35,9 @@
+@@ -34,6 +36,9 @@
  
  #include "musb_core.h"
  
@@ -84,7 +84,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  static const struct of_device_id musb_dsps_of_match[];
  
  /*
-@@ -110,8 +115,27 @@ struct dsps_glue {
+@@ -111,8 +116,27 @@ struct dsps_glue {
  	struct dsps_context context;
  	struct debugfs_regset32 regset;
  	struct dentry *dbgfs_root;
@@ -112,7 +112,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  static const struct debugfs_reg32 dsps_musb_regs[] = {
  	{ "revision",		0x00 },
  	{ "control",		0x14 },
-@@ -421,6 +445,8 @@ static int dsps_musb_dbg_init(struct musb *musb, struct dsps_glue *glue)
+@@ -422,6 +446,8 @@ static int dsps_musb_dbg_init(struct musb *musb, struct dsps_glue *glue)
  	return 0;
  }
  
@@ -121,7 +121,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  static int dsps_musb_init(struct musb *musb)
  {
  	struct device *dev = musb->controller;
-@@ -468,6 +494,20 @@ static int dsps_musb_init(struct musb *musb)
+@@ -469,6 +495,20 @@ static int dsps_musb_init(struct musb *musb)
  	/* Reset the musb */
  	musb_writel(reg_base, wrp->control, (1 << wrp->reset));
  
@@ -142,7 +142,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  	musb->isr = dsps_interrupt;
  
  	/* reset the otgdisable bit, needed for host mode to work */
-@@ -553,6 +593,120 @@ static int dsps_musb_set_mode(struct musb *musb, u8 mode)
+@@ -554,6 +594,120 @@ static int dsps_musb_set_mode(struct musb *musb, u8 mode)
  	return 0;
  }
  
@@ -263,7 +263,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  static bool dsps_sw_babble_control(struct musb *musb)
  {
  	u8 babble_ctl;
-@@ -689,7 +843,7 @@ static void dsps_dma_controller_resume(struct dsps_glue *glue) {}
+@@ -690,7 +844,7 @@ static void dsps_dma_controller_resume(struct dsps_glue *glue) {}
  #endif /* CONFIG_USB_TI_CPPI41_DMA */
  
  static struct musb_platform_ops dsps_ops = {
@@ -272,7 +272,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  	.init		= dsps_musb_init,
  	.exit		= dsps_musb_exit,
  
-@@ -703,6 +857,7 @@ static struct musb_platform_ops dsps_ops = {
+@@ -704,6 +858,7 @@ static struct musb_platform_ops dsps_ops = {
  	.set_mode	= dsps_musb_set_mode,
  	.recover	= dsps_musb_recover,
  	.clear_ep_rxintr = dsps_musb_clear_ep_rxintr,
@@ -280,7 +280,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  };
  
  static u64 musb_dmamask = DMA_BIT_MASK(32);
-@@ -865,7 +1020,8 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -866,7 +1021,8 @@ static int dsps_probe(struct platform_device *pdev)
  	const struct of_device_id *match;
  	const struct dsps_musb_wrapper *wrp;
  	struct dsps_glue *glue;
@@ -290,7 +290,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  
  	if (!strcmp(pdev->name, "musb-hdrc"))
  		return -ENODEV;
-@@ -893,6 +1049,32 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -894,6 +1050,32 @@ static int dsps_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, glue);
  	pm_runtime_enable(&pdev->dev);
@@ -323,7 +323,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  	ret = dsps_create_musb_pdev(glue, pdev);
  	if (ret)
  		goto err;
-@@ -903,6 +1085,25 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -904,6 +1086,25 @@ static int dsps_probe(struct platform_device *pdev)
  			goto unregister_pdev;
  	}
  
@@ -349,7 +349,7 @@ index 9c7a8bbc0542..23e87837d141 100644
  	return 0;
  
  unregister_pdev:
-@@ -917,6 +1118,13 @@ static void dsps_remove(struct platform_device *pdev)
+@@ -918,6 +1119,13 @@ static void dsps_remove(struct platform_device *pdev)
  {
  	struct dsps_glue *glue = platform_get_drvdata(pdev);
  

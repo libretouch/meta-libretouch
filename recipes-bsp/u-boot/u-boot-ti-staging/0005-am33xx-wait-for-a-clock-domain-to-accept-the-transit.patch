@@ -1,7 +1,7 @@
-From b0c6a1ad462e95c821264b6e4fe9530ff3c31c43 Mon Sep 17 00:00:00 2001
+From 4a88ed2ccbff2337c4c885eb675f1be16d2c7fe1 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:35:32 +0000
-Subject: [PATCH 05/11] am33xx: wait for a clock domain to accept the
+Subject: [PATCH 05/13] am33xx: wait for a clock domain to accept the
  transition it was given
 
 enable_clock_domain() writes CLKTRCTRL and returns.  Unlike a module's

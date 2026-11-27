@@ -2,7 +2,7 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
 # The LibreTouch board support, as a patch series against the SRCREV
-# u-boot-ti-staging_2025.01.bb pins.  Regenerate the whole series with
+# u-boot-ti-staging_2026.01.bb pins.  Regenerate the whole series with
 # `git format-patch --no-signature -o <this dir> <SRCREV>..HEAD` from the
 # devtool workspace; the numbering is the apply order, so keep it.
 #

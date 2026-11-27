@@ -1,4 +1,4 @@
-From c228bc83ee57b71625a646541f4b0fbac63f661d Mon Sep 17 00:00:00 2001
+From 389aafe362be52cfae474d1ee23f999cda0f3581 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 21:28:25 +0000
 Subject: [PATCH] ARM: dts: ti: add lisa_scm and the SCM USB-A host port
@@ -26,10 +26,10 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  create mode 100644 arch/arm/boot/dts/ti/omap/lisa-scm.dts
 
 diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
-index 1f8b1704e748..ea74d7a9bd0b 100644
+index 027fd4f3a850..cf08fb7b599e 100644
 --- a/arch/arm/boot/dts/ti/omap/Makefile
 +++ b/arch/arm/boot/dts/ti/omap/Makefile
-@@ -129,6 +129,7 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+@@ -124,6 +124,7 @@ dtb-$(CONFIG_SOC_AM33XX) += \
  	am335x-osd3358-sm-red.dtb \
  	spotty-sm2.dtb \
  	common-sm2.dtb \
@@ -39,7 +39,7 @@ index 1f8b1704e748..ea74d7a9bd0b 100644
  	am43x-epos-evm.dtb \
 diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 new file mode 100644
-index 000000000000..b3a0d3aa423e
+index 000000000000..7709bf9c96d0
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 @@ -0,0 +1,296 @@

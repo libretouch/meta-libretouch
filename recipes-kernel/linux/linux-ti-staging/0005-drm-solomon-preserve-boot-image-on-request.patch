@@ -1,4 +1,4 @@
-From d06f6bebd08bba65f4bafb7289c0f1892a7f7452 Mon Sep 17 00:00:00 2001
+From a78497307a3a27ca000dbc45ee75df73bf4f551e Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 06:49:25 +0000
 Subject: [PATCH] drm/solomon: preserve boot image on request
@@ -28,7 +28,7 @@ index 3e6998481a75..a82991ea7d3c 100644
    - $ref: /schemas/spi/spi-peripheral-props.yaml#
  
 diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
-index a301a2cf6f51..c5d2f36ad637 100644
+index cf55756337b4..1ddfb7154325 100644
 --- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 +++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 @@ -39,6 +39,7 @@ disp_3v3: oled-power {
@@ -49,10 +49,10 @@ index a301a2cf6f51..c5d2f36ad637 100644
  		/*
  		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
 diff --git a/drivers/gpu/drm/solomon/ssd130x.c b/drivers/gpu/drm/solomon/ssd130x.c
-index bf8224dd90a4..346689127457 100644
+index efbd98b8d63c..7e8958460a31 100644
 --- a/drivers/gpu/drm/solomon/ssd130x.c
 +++ b/drivers/gpu/drm/solomon/ssd130x.c
-@@ -1888,6 +1888,8 @@ static void ssd130x_parse_properties(struct ssd130x_device *ssd130x)
+@@ -1886,6 +1886,8 @@ static void ssd130x_parse_properties(struct ssd130x_device *ssd130x)
  	ssd130x->com_seq = device_property_read_bool(dev, "solomon,com-seq");
  	ssd130x->com_lrremap = device_property_read_bool(dev, "solomon,com-lrremap");
  	ssd130x->com_invdir = device_property_read_bool(dev, "solomon,com-invdir");
@@ -61,7 +61,7 @@ index bf8224dd90a4..346689127457 100644
  	ssd130x->area_color_enable =
  		device_property_read_bool(dev, "solomon,area-color-enable");
  	ssd130x->low_power = device_property_read_bool(dev, "solomon,low-power");
-@@ -2054,7 +2056,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
+@@ -2052,7 +2054,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
  	if (ret)
  		return ERR_PTR(ret);
  

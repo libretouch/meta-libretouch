@@ -1,7 +1,7 @@
-From b99632046b6159ae10ca54e3679885fb3104f103 Mon Sep 17 00:00:00 2001
+From 04bfd9d2bc0c1c2d9fc11a69832e4086c165e811 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:35:31 +0000
-Subject: [PATCH 02/11] mtd: rawnand: am335x_spl_bch: give spl_load a usable
+Subject: [PATCH 02/13] mtd: rawnand: am335x_spl_bch: give spl_load a usable
  page size
 
 nand_page_size() returns mtd->writesize, but this driver is the SPL's
@@ -35,10 +35,10 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/mtd/nand/raw/am335x_spl_bch.c b/drivers/mtd/nand/raw/am335x_spl_bch.c
-index 4b50f351d35..e19bc8512d9 100644
+index a77206d3815..587e19eee30 100644
 --- a/drivers/mtd/nand/raw/am335x_spl_bch.c
 +++ b/drivers/mtd/nand/raw/am335x_spl_bch.c
-@@ -218,7 +218,18 @@ void nand_init(void)
+@@ -220,7 +220,18 @@ void nand_init(void)
  
  unsigned int nand_page_size(void)
  {

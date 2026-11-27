@@ -1,4 +1,4 @@
-From 16539b6d466f7710545475442ebce7979d599c25 Mon Sep 17 00:00:00 2001
+From 5acf572878187e8411e8b5381744c6e14ee36f8f Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 9 Aug 2026 22:30:00 +0000
 Subject: [PATCH] ASoC: aic3256: preserve firmware power policy
@@ -19,16 +19,15 @@ configuration as DAPM did previously.  Rhino skips that step and therefore
 retains the exact firmware-defined state.  Also stop replacing the firmware's
 board-specific output gains; Rhino intentionally uses 0x05 for LOL/LOR where
 Spotty uses 0x00.
-
 ---
- sound/soc/codecs/libretouch-aic3256.c | 38 ++++++++++++++++++++++++++------------
+ sound/soc/codecs/libretouch-aic3256.c | 38 ++++++++++++++++++---------
  1 file changed, 26 insertions(+), 12 deletions(-)
 
 diff --git a/sound/soc/codecs/libretouch-aic3256.c b/sound/soc/codecs/libretouch-aic3256.c
-index 5ae17ba5ebea..749ff92f2c9c 100644
+index 833743705e92..6e6320fb298b 100644
 --- a/sound/soc/codecs/libretouch-aic3256.c
 +++ b/sound/soc/codecs/libretouch-aic3256.c
-@@ -918,20 +918,25 @@ static const struct snd_kcontrol_new libretouch_aic3256_controls[] = {
+@@ -939,20 +939,25 @@ static const struct snd_kcontrol_new libretouch_aic3256_controls[] = {
  /* ------------------------------------------------------------------ */
  
  static const struct snd_soc_dapm_widget libretouch_aic3256_dapm_widgets[] = {
@@ -62,7 +61,9 @@ index 5ae17ba5ebea..749ff92f2c9c 100644
  
  	SND_SOC_DAPM_OUTPUT("HPL"),
  	SND_SOC_DAPM_OUTPUT("HPR"),
-@@ -1204,8 +1210,5 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component
+@@ -1204,10 +1209,7 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *componen
+ 	snd_soc_component_write(component, LIBRETOUCH_AIC3256_HPRROUTE, 0x08);
+ 	snd_soc_component_write(component, LIBRETOUCH_AIC3256_LOLROUTE, 0x08);
  	snd_soc_component_write(component, LIBRETOUCH_AIC3256_LORROUTE, 0x08);
 -	snd_soc_component_write(component, LIBRETOUCH_AIC3256_HPLGAIN, 0x00);
 -	snd_soc_component_write(component, LIBRETOUCH_AIC3256_HPRGAIN, 0x00);
@@ -72,11 +73,10 @@ index 5ae17ba5ebea..749ff92f2c9c 100644
  
  	/*
  	 * Initialize the digital volumes to 0 dB.
-@@ -1246,6 +1249,18 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *component
- 		dev_warn(component->dev,
+@@ -1236,6 +1238,18 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *componen
  			 "Failed to apply default volume coefficient block: %d\n",
  			 ret);
-+
+ 
 +	/*
 +	 * DAPM no longer owns codec power.  Preserve the previous idle state
 +	 * on suspend-enabled products through their explicit board sequence;
@@ -88,8 +88,7 @@ index 5ae17ba5ebea..749ff92f2c9c 100644
 +			dev_warn(component->dev,
 +				 "Failed to enter initial runtime sleep: %d\n", ret);
 +	}
- 
++
  	libretouch_aic3256_dump_regs(component->dev, priv->regmap,
  				 "post-fw-config");
--- 
-2.50.1
+ 

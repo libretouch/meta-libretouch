@@ -13,7 +13,7 @@ our images.
 
 This layer is consumed as a submodule of the top-level **libretouch** build
 repository, which holds `build/conf`, the other layers, and the user
-documentation. Layer priority is **15**; the Yocto release is **scarthgap**, and
+documentation. Layer priority is **15**; the Yocto release is **wrynose** (6.0), and
 recipes must stay compatible with it.
 
 ## Key files

@@ -1,7 +1,7 @@
-From f221d4cb14899258b2d08f3c1441cbed12642afd Mon Sep 17 00:00:00 2001
+From cf57b8d1c976b73a449e92d6b0546d2fbe21761c Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:35:32 +0000
-Subject: [PATCH 04/11] arm: omap2: read the device type from the right
+Subject: [PATCH 04/13] arm: omap2: read the device type from the right
  register on AM33xx
 
 get_device_type() has a case per SoC family and no AM33xx one, so an
@@ -19,7 +19,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  1 file changed, 4 insertions(+)
 
 diff --git a/arch/arm/mach-omap2/sysinfo-common.c b/arch/arm/mach-omap2/sysinfo-common.c
-index 1b7bca3ee37..1ce0f163b64 100644
+index 49bc3a634fb..2e7e24deab2 100644
 --- a/arch/arm/mach-omap2/sysinfo-common.c
 +++ b/arch/arm/mach-omap2/sysinfo-common.c
 @@ -7,6 +7,7 @@
@@ -37,6 +37,6 @@ index 1b7bca3ee37..1ce0f163b64 100644
 +#elif defined(CONFIG_AM33XX)
 +	return (readl(&cstat->statusreg) & DEVICE_TYPE_MASK) >>
 +		DEVICE_TYPE_SHIFT;
- #elif defined(CONFIG_OMAP54XX)
- 	return (readl(OMAP54XX_CTRL_BASE + 0x134) & DEVICE_TYPE_MASK) >>
+ #else
+ 	return (readl((*ctrl)->control_status) & DEVICE_TYPE_MASK) >>
  		DEVICE_TYPE_SHIFT;

@@ -1,4 +1,4 @@
-From d08b262bea0c25bb96cb07bf582e91a43c1ebbd4 Mon Sep 17 00:00:00 2001
+From cfee0f269f6e46c004d855194b98efb98aea4d5b Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:34 +0000
 Subject: [PATCH] ARM: dts: ti: add complete SoundTouch 20 SM2 support
@@ -21,10 +21,10 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  create mode 100644 arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 
 diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
-index 59e8cfcdc560..1f8b1704e748 100644
+index 241adfec7193..027fd4f3a850 100644
 --- a/arch/arm/boot/dts/ti/omap/Makefile
 +++ b/arch/arm/boot/dts/ti/omap/Makefile
-@@ -126,7 +126,10 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+@@ -121,7 +121,10 @@ dtb-$(CONFIG_SOC_AM33XX) += \
  	am335x-sbc-t335.dtb \
  	am335x-sl50.dtb \
  	am335x-wega-rdk.dtb \
@@ -1014,7 +1014,7 @@ index 000000000000..3164389f063f
 +};
 diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 new file mode 100644
-index 000000000000..a301a2cf6f51
+index 000000000000..cf55756337b4
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 @@ -0,0 +1,636 @@

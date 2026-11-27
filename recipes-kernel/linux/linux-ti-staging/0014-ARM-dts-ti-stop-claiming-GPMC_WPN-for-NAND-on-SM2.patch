@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c175759f0fe0614d88029c5b52112877e48693f6 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 19:30:00 +0000
 Subject: [PATCH] ARM: dts: ti: stop claiming GPMC_WPN for NAND on SM2
@@ -29,9 +29,15 @@ on spotty_sm2 protects nothing (see libretouch_nand_write_protect()).
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 ---
+ .../boot/dts/ti/omap/libretouch-common.dtsi   | 13 +++++-
+ arch/arm/boot/dts/ti/omap/scm-common.dtsi     | 41 +++++++++++++++----
+ 2 files changed, 46 insertions(+), 8 deletions(-)
+
+diff --git a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
+index 8dc24075fd82..6a8de3e84e10 100644
 --- a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
 +++ b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
-@@ -90,6 +90,18 @@
+@@ -90,6 +90,18 @@ &am33xx_pinmux {
  	 * the mainboard, not through the swappable SM2/SCM module connector,
  	 * so unlike every other pin group here it really is identical on
  	 * both module families.
@@ -50,7 +56,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  	 */
  	nandflash_pins_s0: nandflash-s0-pins {
  		pinctrl-single,pins = <
-@@ -102,7 +114,6 @@
+@@ -102,7 +114,6 @@ AM33XX_PADCONF(AM335X_PIN_GPMC_AD5, PIN_INPUT_PULLUP, MUX_MODE0)
  			AM33XX_PADCONF(AM335X_PIN_GPMC_AD6, PIN_INPUT_PULLUP, MUX_MODE0)
  			AM33XX_PADCONF(AM335X_PIN_GPMC_AD7, PIN_INPUT_PULLUP, MUX_MODE0)
  			AM33XX_PADCONF(AM335X_PIN_GPMC_WAIT0, PIN_INPUT_PULLDOWN, MUX_MODE0)
@@ -58,6 +64,8 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  			AM33XX_PADCONF(AM335X_PIN_GPMC_CSN0, PIN_OUTPUT, MUX_MODE0)
  			AM33XX_PADCONF(AM335X_PIN_GPMC_ADVN_ALE, PIN_OUTPUT, MUX_MODE0)
  			AM33XX_PADCONF(AM335X_PIN_GPMC_OEN_REN, PIN_OUTPUT, MUX_MODE0)
+diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
+index f245cc96d72e..a7a5584573e1 100644
 --- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
 +++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
 @@ -3,7 +3,7 @@
@@ -84,7 +92,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
   */
  
  &am33xx_pinmux {
-@@ -86,10 +88,23 @@
+@@ -86,10 +88,23 @@ AM33XX_PADCONF(AM335X_PIN_UART1_RXD, PIN_OUTPUT_PULLUP, MUX_MODE7)
  	};
  
  	/*
@@ -111,10 +119,11 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  	nandflash_pins_s0_sleep: nandflash-s0-pins-sleep {
  		pinctrl-single,pins = <
  			AM33XX_PADCONF(AM335X_PIN_GPMC_AD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
-@@ -251,6 +266,18 @@
+@@ -250,6 +265,18 @@ AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
+ 	};
  };
  
- /*
++/*
 + * Put NAND write protect back into the GPMC's default pin state.  The node
 + * itself, nandflash_pins_s0 included, comes from libretouch-common.dtsi; all
 + * this override does is append the one ball SM2 cannot spare, because there it
@@ -126,10 +135,6 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 +	pinctrl-0 = <&nandflash_pins_s0 &nandflash_wp_pins>;
 +};
 +
-+/*
+ /*
   * The second USB controller, which SM2 does not use at all -- it is enabled and
   * driving VBUS on every SCM board.  It is not an external port: it goes to the
-  * on-module co-processor known on this board as the "BCO", an SMSC JukeBlox
--- 
-2.43.0
-

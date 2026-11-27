@@ -7,7 +7,7 @@ SRC_URI = "file://init.sh"
 
 do_install() {
     install -d ${D}${base_sbindir}
-    install -m 0755 ${WORKDIR}/init.sh ${D}${base_sbindir}/libretouch-init.sh
+    install -m 0755 ${UNPACKDIR}/init.sh ${D}${base_sbindir}/libretouch-init.sh
 }
 
 # Package the script

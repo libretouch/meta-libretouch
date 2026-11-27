@@ -24,8 +24,8 @@ do_install:append() {
             "${D}${nonarch_base_libdir}/firmware/ti-connectivity/wl1271-nvs.bin"
     fi
 
-    # TIInit_11.8.32.bts - requested by BT driver but not in upstream
-    # linux-firmware 20240909 release; install if present
+    # TIInit_11.8.32.bts - requested by BT driver but not in every upstream
+    # linux-firmware release (20240909 had none); install if present
     if [ -f "${S}/ti-connectivity/TIInit_11.8.32.bts" ]; then
         install -m 0644 -D "${S}/ti-connectivity/TIInit_11.8.32.bts" \
             "${D}${nonarch_base_libdir}/firmware/ti-connectivity/TIInit_11.8.32.bts"

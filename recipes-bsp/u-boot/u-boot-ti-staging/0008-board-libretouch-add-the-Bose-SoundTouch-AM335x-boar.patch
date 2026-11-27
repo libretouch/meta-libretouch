@@ -1,7 +1,7 @@
-From a8967a4db10a9f5e0de36691710abc6cc13b566d Mon Sep 17 00:00:00 2001
+From af9360be98d3253b4baf5bf20fb43e48a8388b78 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:36:52 +0000
-Subject: [PATCH 08/11] board: libretouch: add the Bose SoundTouch AM335x
+Subject: [PATCH 08/13] board: libretouch: add the Bose SoundTouch AM335x
  boards
 
 These are AM335x boards built around one of two processor modules, SM2
@@ -116,10 +116,10 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  create mode 100644 include/configs/libretouch.h
 
 diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
-index da67182b458..55e74cbe923 100644
+index bd485fec102..f99fe8662e1 100644
 --- a/arch/arm/dts/Makefile
 +++ b/arch/arm/dts/Makefile
-@@ -414,6 +414,7 @@ dtb-$(CONFIG_AM33XX) += \
+@@ -424,6 +424,7 @@ dtb-$(CONFIG_AM33XX) += \
  	am335x-draco.dtb \
  	am335x-evm.dtb \
  	am335x-evmsk.dtb \
@@ -535,7 +535,7 @@ index c07dd68e6ce..6d8d4c32efc 100644
  source "board/phytec/phycore_am335x_r2/Kconfig"
  
 diff --git a/arch/arm/mach-omap2/am33xx/Kconfig b/arch/arm/mach-omap2/am33xx/Kconfig
-index 46abf070f9d..d619cfdad16 100644
+index dff4f1cf202..3333c302dc2 100644
 --- a/arch/arm/mach-omap2/am33xx/Kconfig
 +++ b/arch/arm/mach-omap2/am33xx/Kconfig
 @@ -7,6 +7,32 @@ config AM33XX_CHILISOM
@@ -570,9 +570,9 @@ index 46abf070f9d..d619cfdad16 100644
 +
  config TARGET_AM335X_EVM
  	bool "Support am335x_evm"
- 	select BOARD_LATE_INIT
+ 	select ARCH_MISC_INIT
 diff --git a/arch/arm/mach-omap2/am33xx/clock_am33xx.c b/arch/arm/mach-omap2/am33xx/clock_am33xx.c
-index c33d974dccd..d12ced51d6d 100644
+index 9163f5ba64b..30ff3c7e2e5 100644
 --- a/arch/arm/mach-omap2/am33xx/clock_am33xx.c
 +++ b/arch/arm/mach-omap2/am33xx/clock_am33xx.c
 @@ -153,6 +153,15 @@ const struct dpll_params *get_dpll_per_params(void)
@@ -696,7 +696,7 @@ index 00000000000..1a1b027f6d8
 +F:	drivers/adc/ti-am335x-adc.c
 diff --git a/board/libretouch/am335x/Makefile b/board/libretouch/am335x/Makefile
 new file mode 100644
-index 00000000000..216ad1e6211
+index 00000000000..baeeae5ceb5
 --- /dev/null
 +++ b/board/libretouch/am335x/Makefile
 @@ -0,0 +1,18 @@
@@ -706,7 +706,7 @@ index 00000000000..216ad1e6211
 +#
 +# Copyright (C) 2011 Texas Instruments Incorporated - https://www.ti.com/
 +
-+ifeq ($(CONFIG_$(XPL_)SKIP_LOWLEVEL_INIT),)
++ifeq ($(CONFIG_$(PHASE_)SKIP_LOWLEVEL_INIT),)
 +obj-y	:= mux.o
 +endif
 +
@@ -720,7 +720,7 @@ index 00000000000..216ad1e6211
 +endif
 diff --git a/board/libretouch/am335x/board.c b/board/libretouch/am335x/board.c
 new file mode 100644
-index 00000000000..8837f5beb2b
+index 00000000000..f10a0f8dddc
 --- /dev/null
 +++ b/board/libretouch/am335x/board.c
 @@ -0,0 +1,329 @@
@@ -910,10 +910,10 @@ index 00000000000..8837f5beb2b
 + * kept because it is right for a board that does route it, and because it
 + * costs nothing; the caller must not assume the flash is actually protected.
 + */
-+#define GPIO0_BASE		0x44e07000
-+#define GPIO_OE			0x134
-+#define GPIO_CLEARDATAOUT	0x190
-+#define GPIO_SETDATAOUT		0x194
++#define LT_GPIO0_BASE		0x44e07000
++#define LT_GPIO_OE			0x134
++#define LT_GPIO_CLEARDATAOUT	0x190
++#define LT_GPIO_SETDATAOUT		0x194
 +#define NAND_WP_GPIO		BIT(31)		/* gpio0_31 */
 +
 +/* conf_gpmc_wpn, control module pad registers.  Mode 7 is the GPIO. */
@@ -933,9 +933,9 @@ index 00000000000..8837f5beb2b
 +	 */
 +	writel(CONF_GPMC_WPN_GPIO, CONF_GPMC_WPN);
 +
-+	clrbits_le32(GPIO0_BASE + GPIO_OE, NAND_WP_GPIO);
++	clrbits_le32(LT_GPIO0_BASE + LT_GPIO_OE, NAND_WP_GPIO);
 +	writel(NAND_WP_GPIO,
-+	       GPIO0_BASE + (protect ? GPIO_CLEARDATAOUT : GPIO_SETDATAOUT));
++	       LT_GPIO0_BASE + (protect ? LT_GPIO_CLEARDATAOUT : LT_GPIO_SETDATAOUT));
 +}
 +
 +#ifdef CONFIG_SPL_OS_BOOT

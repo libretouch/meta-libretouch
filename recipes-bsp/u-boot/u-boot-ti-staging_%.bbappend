@@ -5,7 +5,7 @@
 DEPENDS += "u-boot-tools-native"
 
 # The board support itself is version-specific -- the patches are against
-# 2025.01 -- and lives in u-boot-ti-staging_2025.01.bbappend, device tree
+# 2026.01 -- and lives in u-boot-ti-staging_2026.01.bbappend, device tree
 # included.  Nothing version-independent needs a file of its own.
 
 # USB-RNDIS peripheral boot loads the file straight into SRAM and jumps to

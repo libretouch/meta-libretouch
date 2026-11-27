@@ -1,4 +1,4 @@
-From faa90c89e9479cfe22091f8059504d977c3c25ab Mon Sep 17 00:00:00 2001
+From 9d8fad3f4a93a70ac236a3e2cfe4aa407101a918 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:21 +0000
 Subject: [PATCH] ASoC: add SoundTouch 20 SM2 audio support
@@ -7,20 +7,20 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 ---
  sound/soc/codecs/Kconfig              |    9 +
  sound/soc/codecs/Makefile             |    2 +
- sound/soc/codecs/libretouch-aic3256.c | 1354 +++++++++++++++++++++++++
+ sound/soc/codecs/libretouch-aic3256.c | 1363 +++++++++++++++++++++++++
  sound/soc/ti/Kconfig                  |   12 +-
  sound/soc/ti/Makefile                 |    2 +
- sound/soc/ti/davinci-mcasp.c          |  410 +++++++-
+ sound/soc/ti/davinci-mcasp.c          |  416 +++++++-
  sound/soc/ti/libretouch-sm2.c         |  601 +++++++++++
- 7 files changed, 2386 insertions(+), 4 deletions(-)
+ 7 files changed, 2399 insertions(+), 6 deletions(-)
  create mode 100644 sound/soc/codecs/libretouch-aic3256.c
  create mode 100644 sound/soc/ti/libretouch-sm2.c
 
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
-index 5a6ef4a52899..aa450a59ff5f 100644
+index d06700835c67..2a21f978d973 100644
 --- a/sound/soc/codecs/Kconfig
 +++ b/sound/soc/codecs/Kconfig
-@@ -2062,6 +2062,15 @@ config SND_SOC_TLV320AIC32X4_SPI
+@@ -2236,6 +2236,15 @@ config SND_SOC_TLV320AIC32X4_SPI
  	depends on COMMON_CLK
  	select SND_SOC_TLV320AIC32X4
  
@@ -37,10 +37,10 @@ index 5a6ef4a52899..aa450a59ff5f 100644
  	tristate
  
 diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
-index 327a00903891..d4806a5c2246 100644
+index b4c0ac115da8..638cc237654c 100644
 --- a/sound/soc/codecs/Makefile
 +++ b/sound/soc/codecs/Makefile
-@@ -309,6 +309,7 @@ snd-soc-tlv320aic31xx-y := tlv320aic31xx.o
+@@ -334,6 +334,7 @@ snd-soc-tlv320aic31xx-y := tlv320aic31xx.o
  snd-soc-tlv320aic32x4-y := tlv320aic32x4.o tlv320aic32x4-clk.o
  snd-soc-tlv320aic32x4-i2c-y := tlv320aic32x4-i2c.o
  snd-soc-tlv320aic32x4-spi-y := tlv320aic32x4-spi.o
@@ -48,7 +48,7 @@ index 327a00903891..d4806a5c2246 100644
  snd-soc-tlv320aic3x-y := tlv320aic3x.o
  snd-soc-tlv320aic3x-i2c-y := tlv320aic3x-i2c.o
  snd-soc-tlv320aic3x-spi-y := tlv320aic3x-spi.o
-@@ -714,6 +715,7 @@ obj-$(CONFIG_SND_SOC_TLV320AIC31XX)     += snd-soc-tlv320aic31xx.o
+@@ -769,6 +770,7 @@ obj-$(CONFIG_SND_SOC_TLV320AIC31XX)     += snd-soc-tlv320aic31xx.o
  obj-$(CONFIG_SND_SOC_TLV320AIC32X4)     += snd-soc-tlv320aic32x4.o
  obj-$(CONFIG_SND_SOC_TLV320AIC32X4_I2C)	+= snd-soc-tlv320aic32x4-i2c.o
  obj-$(CONFIG_SND_SOC_TLV320AIC32X4_SPI)	+= snd-soc-tlv320aic32x4-spi.o
@@ -58,7 +58,7 @@ index 327a00903891..d4806a5c2246 100644
  obj-$(CONFIG_SND_SOC_TLV320AIC3X_SPI)	+= snd-soc-tlv320aic3x-spi.o
 diff --git a/sound/soc/codecs/libretouch-aic3256.c b/sound/soc/codecs/libretouch-aic3256.c
 new file mode 100644
-index 000000000000..ab3a8c7f7e30
+index 000000000000..833743705e92
 --- /dev/null
 +++ b/sound/soc/codecs/libretouch-aic3256.c
 @@ -0,0 +1,1363 @@
@@ -1426,7 +1426,7 @@ index 000000000000..ab3a8c7f7e30
 +MODULE_AUTHOR("Bernhard Seibold <mail@bernhard-seibold.de>");
 +MODULE_LICENSE("GPL");
 diff --git a/sound/soc/ti/Kconfig b/sound/soc/ti/Kconfig
-index 3ddc27d42a11..ac304fe64ad0 100644
+index 3323cf96e309..baa5d4a4fde5 100644
 --- a/sound/soc/ti/Kconfig
 +++ b/sound/soc/ti/Kconfig
 @@ -191,5 +191,15 @@ config SND_SOC_J721E_EVM
@@ -1464,10 +1464,10 @@ index 421e13bc04db..7f0a05510982 100644
  obj-$(CONFIG_SND_SOC_J721E_EVM) += snd-soc-j721e-evm.o
 +obj-$(CONFIG_SND_SOC_LIBRETOUCH_SM2) += snd-soc-libretouch-sm2.o
 diff --git a/sound/soc/ti/davinci-mcasp.c b/sound/soc/ti/davinci-mcasp.c
-index 8a2977093df1..ac36f055b244 100644
+index 0232e23165d7..5656907b0e7a 100644
 --- a/sound/soc/ti/davinci-mcasp.c
 +++ b/sound/soc/ti/davinci-mcasp.c
-@@ -122,6 +122,10 @@ struct davinci_mcasp {
+@@ -132,6 +132,10 @@ struct davinci_mcasp {
  	u32	channels;
  	int	max_format_width;
  	u8	active_serializers[2];
@@ -1476,9 +1476,9 @@ index 8a2977093df1..ac36f055b244 100644
 +	bool	tx_always_on;
 +	bool	playback_buffer_dumped;
  
- #ifdef CONFIG_GPIOLIB
- 	struct gpio_chip gpio_chip;
-@@ -167,6 +171,81 @@ static inline u32 mcasp_get_reg(struct davinci_mcasp *mcasp, u32 offset)
+ 	/* Audio graph support */
+ 	enum mcasp_graph_mode graph_mode;
+@@ -181,6 +185,81 @@ static inline u32 mcasp_get_reg(struct davinci_mcasp *mcasp, u32 offset)
  	return (u32)__raw_readl(mcasp->base + offset);
  }
  
@@ -1560,8 +1560,8 @@ index 8a2977093df1..ac36f055b244 100644
  static void mcasp_set_ctl_reg(struct davinci_mcasp *mcasp, u32 ctl_reg, u32 val)
  {
  	int i = 0;
-@@ -267,6 +346,69 @@ static inline unsigned int mcasp_get_auxclk_fs_ratio(struct davinci_mcasp *mcasp
- 	       mcasp->auxclk_fs_ratio_tx : mcasp->auxclk_fs_ratio_rx;
+@@ -295,6 +374,69 @@ static inline bool mcasp_is_auxclk_enabled(struct davinci_mcasp *mcasp, int stre
+ 	return mcasp_get_reg(mcasp, DAVINCI_MCASP_AHCLKXCTL_REG) & AHCLKXE;
  }
  
 +static inline bool mcasp_capture_needs_tx_companion(struct davinci_mcasp *mcasp)
@@ -1630,8 +1630,8 @@ index 8a2977093df1..ac36f055b244 100644
  static void mcasp_start_rx(struct davinci_mcasp *mcasp)
  {
  	if (mcasp->rxnumevt) {	/* enable FIFO */
-@@ -305,6 +447,11 @@ static void mcasp_start_rx(struct davinci_mcasp *mcasp)
- 	if (mcasp_is_synchronous(mcasp))
+@@ -332,6 +474,11 @@ static void mcasp_start_rx(struct davinci_mcasp *mcasp)
+ 	if (mcasp_is_frame_producer(mcasp) && mcasp_is_synchronous(mcasp))
  		mcasp_set_ctl_reg(mcasp, DAVINCI_MCASP_GBLCTLX_REG, TXFSRST);
  
 +	if (mcasp_capture_needs_tx_companion(mcasp) &&
@@ -1642,7 +1642,7 @@ index 8a2977093df1..ac36f055b244 100644
  	/* enable receive IRQs */
  	mcasp_set_bits(mcasp, DAVINCI_MCASP_EVTCTLR_REG,
  		       mcasp->irq_request[SNDRV_PCM_STREAM_CAPTURE]);
-@@ -314,6 +461,25 @@ static void mcasp_start_tx(struct davinci_mcasp *mcasp)
+@@ -341,6 +488,25 @@ static void mcasp_start_tx(struct davinci_mcasp *mcasp)
  {
  	u32 cnt;
  
@@ -1668,7 +1668,7 @@ index 8a2977093df1..ac36f055b244 100644
  	if (mcasp->txnumevt) {	/* enable FIFO */
  		u32 reg = mcasp->fifo_base + MCASP_WFIFOCTL_OFFSET;
  
-@@ -351,10 +517,111 @@ static void mcasp_start_tx(struct davinci_mcasp *mcasp)
+@@ -378,10 +544,111 @@ static void mcasp_start_tx(struct davinci_mcasp *mcasp)
  		       mcasp->irq_request[SNDRV_PCM_STREAM_PLAYBACK]);
  }
  
@@ -1780,18 +1780,29 @@ index 8a2977093df1..ac36f055b244 100644
  	if (stream == SNDRV_PCM_STREAM_PLAYBACK)
  		mcasp_start_tx(mcasp);
  	else
-@@ -372,7 +639,9 @@ static void mcasp_stop_rx(struct davinci_mcasp *mcasp)
+@@ -399,21 +666,29 @@ static void mcasp_stop_rx(struct davinci_mcasp *mcasp)
  	 * running
  	 * Otherwise in async mode only stop RX clocks
  	 */
--	if (mcasp_is_synchronous(mcasp) && !mcasp->streams) {
+-	if (mcasp_is_synchronous(mcasp) && !mcasp->streams)
 +	if (mcasp->tx_always_on) {
 +		/* TX clocks are owned by the permanent-TX setup, leave them. */
 +	} else if (mcasp_is_synchronous(mcasp) && !mcasp->streams) {
  		mcasp_set_clk_pdir(mcasp, false);
+-	else if (!mcasp_is_synchronous(mcasp))
++	} else if (!mcasp_is_synchronous(mcasp)) {
+ 		mcasp_set_clk_pdir_stream(mcasp, SNDRV_PCM_STREAM_CAPTURE, false);
++	}
+ 	/*
+ 	 * When McASP is the producer and operating in synchronous mode,
+ 	 * stop the transmit clocks if no other stream is running. As
+ 	 * tx & rx operate synchronously from the transmit clock.
+ 	 */
+-	if (mcasp_is_frame_producer(mcasp) && mcasp_is_synchronous(mcasp) && !mcasp->streams)
++	if (!mcasp->tx_always_on && mcasp_is_frame_producer(mcasp) &&
++	    mcasp_is_synchronous(mcasp) && !mcasp->streams)
  		mcasp_set_reg(mcasp, DAVINCI_MCASP_GBLCTLX_REG, 0);
- 	} else if (mcasp->async_mode) {
-@@ -384,6 +653,10 @@ static void mcasp_stop_rx(struct davinci_mcasp *mcasp)
+ 
  	mcasp_set_reg(mcasp, DAVINCI_MCASP_GBLCTLR_REG, 0);
  	mcasp_set_reg(mcasp, DAVINCI_MCASP_RXSTAT_REG, 0xFFFFFFFF);
  
@@ -1802,7 +1813,7 @@ index 8a2977093df1..ac36f055b244 100644
  	if (mcasp->rxnumevt) {	/* disable FIFO */
  		u32 reg = mcasp->fifo_base + MCASP_RFIFOCTL_OFFSET;
  
-@@ -399,6 +672,22 @@ static void mcasp_stop_tx(struct davinci_mcasp *mcasp)
+@@ -429,6 +704,22 @@ static void mcasp_stop_tx(struct davinci_mcasp *mcasp)
  	mcasp_clr_bits(mcasp, DAVINCI_MCASP_EVTCTLX_REG,
  		       mcasp->irq_request[SNDRV_PCM_STREAM_PLAYBACK]);
  
@@ -1825,7 +1836,7 @@ index 8a2977093df1..ac36f055b244 100644
  	/*
  	 * In synchronous mode keep TX clocks running if the capture stream is
  	 * still running.
-@@ -423,6 +712,19 @@ static void mcasp_stop_tx(struct davinci_mcasp *mcasp)
+@@ -454,6 +745,19 @@ static void mcasp_stop_tx(struct davinci_mcasp *mcasp)
  	mcasp_set_axr_pdir(mcasp, false);
  }
  
@@ -1845,7 +1856,7 @@ index 8a2977093df1..ac36f055b244 100644
  static void davinci_mcasp_stop(struct davinci_mcasp *mcasp, int stream)
  {
  	mcasp->streams--;
-@@ -518,6 +820,11 @@ static int davinci_mcasp_set_dai_fmt(struct snd_soc_dai *cpu_dai,
+@@ -549,6 +853,11 @@ static int davinci_mcasp_set_dai_fmt(struct snd_soc_dai *cpu_dai,
  	bool fs_pol_rising;
  	bool inv_fs = false;
  
@@ -1857,7 +1868,7 @@ index 8a2977093df1..ac36f055b244 100644
  	if (!fmt)
  		return 0;
  
-@@ -1071,14 +1378,44 @@ static int mcasp_common_hw_param(struct davinci_mcasp *mcasp, int stream,
+@@ -1103,14 +1412,44 @@ static int mcasp_common_hw_param(struct davinci_mcasp *mcasp, int stream,
  		max_tx_serializers = max_active_serializers;
  		max_rx_serializers =
  			mcasp->active_serializers[SNDRV_PCM_STREAM_CAPTURE];
@@ -1902,7 +1913,7 @@ index 8a2977093df1..ac36f055b244 100644
  	for (i = 0; i < mcasp->num_serializer; i++) {
  		mcasp_set_bits(mcasp, DAVINCI_MCASP_XRSRCTL_REG(i),
  			       mcasp->serial_dir[i]);
-@@ -1169,6 +1506,10 @@ static int mcasp_common_hw_param(struct davinci_mcasp *mcasp, int stream,
+@@ -1201,6 +1540,10 @@ static int mcasp_common_hw_param(struct davinci_mcasp *mcasp, int stream,
  
  out:
  	mcasp->active_serializers[stream] = active_serializers;
@@ -1913,7 +1924,7 @@ index 8a2977093df1..ac36f055b244 100644
  
  	return 0;
  }
-@@ -1231,6 +1572,15 @@ static int mcasp_i2s_hw_param(struct davinci_mcasp *mcasp, int stream,
+@@ -1263,6 +1606,15 @@ static int mcasp_i2s_hw_param(struct davinci_mcasp *mcasp, int stream,
  		mcasp_set_bits(mcasp, DAVINCI_MCASP_RXFMT_REG, busel | RXORD);
  		mcasp_mod_bits(mcasp, DAVINCI_MCASP_RXFMCTL_REG,
  			       FSRMOD(total_slots), FSRMOD(0x1FF));
@@ -1929,9 +1940,9 @@ index 8a2977093df1..ac36f055b244 100644
  		/*
  		 * If McASP is set to be TX/RX synchronous and the playback is
  		 * not running already we need to configure the TX slots in
-@@ -1238,7 +1588,8 @@ static int mcasp_i2s_hw_param(struct davinci_mcasp *mcasp, int stream,
- 		 */
- 		if (mcasp_is_synchronous(mcasp) && !mcasp->channels)
+@@ -1271,7 +1623,8 @@ static int mcasp_i2s_hw_param(struct davinci_mcasp *mcasp, int stream,
+ 		if (mcasp_is_frame_producer(mcasp) && mcasp_is_synchronous(mcasp) &&
+ 		    !mcasp->channels)
  			mcasp_mod_bits(mcasp, DAVINCI_MCASP_TXFMCTL_REG,
 -				       FSXMOD(total_slots), FSXMOD(0x1FF));
 +				       FSXMOD(total_slots),
@@ -1939,7 +1950,7 @@ index 8a2977093df1..ac36f055b244 100644
  	}
  
  	return 0;
-@@ -1426,6 +1777,12 @@ static int davinci_mcasp_hw_params(struct snd_pcm_substream *substream,
+@@ -1468,6 +1821,12 @@ static int davinci_mcasp_hw_params(struct snd_pcm_substream *substream,
  	int ret;
  	unsigned int sysclk_freq = mcasp_get_sysclk_freq(mcasp, substream->stream);
  
@@ -1952,7 +1963,7 @@ index 8a2977093df1..ac36f055b244 100644
  	switch (params_format(params)) {
  	case SNDRV_PCM_FORMAT_U8:
  	case SNDRV_PCM_FORMAT_S8:
-@@ -1502,6 +1859,23 @@ static int davinci_mcasp_hw_params(struct snd_pcm_substream *substream,
+@@ -1555,6 +1914,23 @@ static int davinci_mcasp_hw_params(struct snd_pcm_substream *substream,
  		return ret;
  
  	davinci_config_channel_size(mcasp, word_length, substream->stream);
@@ -1976,7 +1987,7 @@ index 8a2977093df1..ac36f055b244 100644
  
  	/* Channel constraints are disabled for async mode */
  	if (mcasp->op_mode == DAVINCI_MCASP_IIS_MODE && !mcasp->async_mode) {
-@@ -1519,15 +1893,23 @@ static int davinci_mcasp_trigger(struct snd_pcm_substream *substream,
+@@ -1572,15 +1948,23 @@ static int davinci_mcasp_trigger(struct snd_pcm_substream *substream,
  	struct davinci_mcasp *mcasp = snd_soc_dai_get_drvdata(cpu_dai);
  	int ret = 0;
  
@@ -2000,7 +2011,7 @@ index 8a2977093df1..ac36f055b244 100644
  		davinci_mcasp_stop(mcasp, substream->stream);
  		break;
  
-@@ -1535,6 +1917,10 @@ static int davinci_mcasp_trigger(struct snd_pcm_substream *substream,
+@@ -1588,6 +1972,10 @@ static int davinci_mcasp_trigger(struct snd_pcm_substream *substream,
  		ret = -EINVAL;
  	}
  
@@ -2011,7 +2022,7 @@ index 8a2977093df1..ac36f055b244 100644
  	return ret;
  }
  
-@@ -1953,7 +2339,7 @@ static const struct snd_soc_dai_ops davinci_mcasp_dai_ops = {
+@@ -2006,7 +2394,7 @@ static const struct snd_soc_dai_ops davinci_mcasp_dai_ops = {
  	.set_tdm_slot	= davinci_mcasp_set_tdm_slot,
  };
  
@@ -2020,7 +2031,7 @@ index 8a2977093df1..ac36f055b244 100644
  
  #define DAVINCI_MCASP_PCM_FMTS (SNDRV_PCM_FMTBIT_S8 | \
  				SNDRV_PCM_FMTBIT_U8 | \
-@@ -1974,6 +2360,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
+@@ -2027,6 +2415,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
  			.channels_min	= 1,
  			.channels_max	= 32 * 16,
  			.rates 		= DAVINCI_MCASP_RATES,
@@ -2029,7 +2040,7 @@ index 8a2977093df1..ac36f055b244 100644
  			.formats	= DAVINCI_MCASP_PCM_FMTS,
  		},
  		.capture 	= {
-@@ -1981,6 +2369,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
+@@ -2034,6 +2424,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
  			.channels_min 	= 1,
  			.channels_max	= 32 * 16,
  			.rates 		= DAVINCI_MCASP_RATES,
@@ -2038,7 +2049,7 @@ index 8a2977093df1..ac36f055b244 100644
  			.formats	= DAVINCI_MCASP_PCM_FMTS,
  		},
  		.ops 		= &davinci_mcasp_dai_ops,
-@@ -1992,6 +2382,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
+@@ -2045,6 +2437,8 @@ static struct snd_soc_dai_driver davinci_mcasp_dai[] = {
  			.channels_min	= 1,
  			.channels_max	= 384,
  			.rates		= DAVINCI_MCASP_RATES,
@@ -2047,9 +2058,9 @@ index 8a2977093df1..ac36f055b244 100644
  			.formats	= SNDRV_PCM_FMTBIT_S16_LE |
  					  SNDRV_PCM_FMTBIT_S24_LE,
  		},
-@@ -2172,6 +2564,9 @@ static int davinci_mcasp_get_config(struct davinci_mcasp *mcasp,
+@@ -2326,6 +2720,9 @@ static int davinci_mcasp_get_config(struct davinci_mcasp *mcasp,
  	if (pdata->op_mode != DAVINCI_MCASP_DIT_MODE)
- 	        mcasp->async_mode = of_property_read_bool(np, "ti,async-mode");
+ 		mcasp->async_mode = of_property_read_bool(np, "ti,async-mode");
  
 +	mcasp->keep_tx_active_for_capture =
 +		of_property_read_bool(np, "ti,keep-tx-active-for-capture");
@@ -2057,7 +2068,7 @@ index 8a2977093df1..ac36f055b244 100644
  	of_serial_dir32 = of_get_property(np, "serial-dir", &val);
  	val /= sizeof(u32);
  	if (of_serial_dir32) {
-@@ -2737,6 +3132,15 @@ static int davinci_mcasp_probe(struct platform_device *pdev)
+@@ -2943,6 +3340,15 @@ static int davinci_mcasp_probe(struct platform_device *pdev)
  	if (ret != 0)
  		goto err;
  
@@ -2075,7 +2086,7 @@ index 8a2977093df1..ac36f055b244 100644
  	if (ret) {
 diff --git a/sound/soc/ti/libretouch-sm2.c b/sound/soc/ti/libretouch-sm2.c
 new file mode 100644
-index 000000000000..04a1638e409b
+index 000000000000..a62b6d2d7da3
 --- /dev/null
 +++ b/sound/soc/ti/libretouch-sm2.c
 @@ -0,0 +1,601 @@
@@ -2413,7 +2424,7 @@ index 000000000000..04a1638e409b
 +	/* Set CODEC DAI format: left-justified, slave */
 +	ret = snd_soc_dai_set_fmt(codec_dai,
 +				  SND_SOC_DAIFMT_LEFT_J |
-+				  SND_SOC_DAIFMT_CBS_CFS);
++				  SND_SOC_DAIFMT_CBC_CFC);
 +	if (ret < 0) {
 +		dev_err(rtd->dev, "Failed to set CODEC DAI format: %d\n", ret);
 +		return ret;

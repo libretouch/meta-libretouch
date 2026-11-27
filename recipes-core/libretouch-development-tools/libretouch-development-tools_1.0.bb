@@ -8,7 +8,7 @@ SRC_URI = "file://setup-opkg"
 
 do_install() {
     install -d ${D}${sbindir}
-    install -m 0755 ${WORKDIR}/setup-opkg ${D}${sbindir}/setup-opkg
+    install -m 0755 ${UNPACKDIR}/setup-opkg ${D}${sbindir}/setup-opkg
 }
 
 FILES:${PN} = "${sbindir}/setup-opkg"

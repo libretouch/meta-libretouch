@@ -58,7 +58,7 @@ BAD_RECOMMENDATIONS += " \
 "
 BAD_RECOMMENDATIONS += "${@oe.utils.conditional("INIT_MANAGER", "sysvinit", "", "busybox-syslog", d)}"
 
-inherit core-image remove-net-rules
+inherit core-image
 
 IMAGE_FEATURES:remove = "splash"
 IMAGE_FEATURES:append = " allow-empty-password allow-root-login empty-root-password ssh-server-dropbear"

@@ -2,7 +2,7 @@
 #
 # meta-multimedia's default PACKAGECONFIG is written for a desktop.  Most of
 # it arrives unconditionally -- see the last line of PACKAGECONFIG:class-target
-# in pipewire_1.0.9.bb -- so it applies to an appliance that only ever moves
+# in pipewire_1.6.x.bb -- so it applies to an appliance that only ever moves
 # stereo PCM between an ALSA codec, BlueZ and a few network sources.
 #
 # Subtracting rather than restating the list on purpose: the parts worth

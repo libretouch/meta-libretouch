@@ -43,7 +43,7 @@ SRC_URI = " \
 LIBRETOUCH_DSP_BOARDS_SM2 ?= "spotty_sm2 mojo_sm2 rhino_sm2"
 LIBRETOUCH_DSP_BOARDS_SCM ?= "spotty_scm mojo_scm lisa_scm taigan_scm"
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 do_compile() {
     :

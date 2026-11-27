@@ -32,19 +32,19 @@ RDEPENDS:${PN} = "mtd-utils-ubifs systemd"
 
 do_install() {
     install -d ${D}${systemd_system_unitdir}
-    install -m 0644 ${WORKDIR}/ubihealthd@.service \
+    install -m 0644 ${UNPACKDIR}/ubihealthd@.service \
         ${D}${systemd_system_unitdir}/ubihealthd@.service
-    install -m 0644 ${WORKDIR}/libretouch-ubi-attach.service \
+    install -m 0644 ${UNPACKDIR}/libretouch-ubi-attach.service \
         ${D}${systemd_system_unitdir}/libretouch-ubi-attach.service
 
     install -d ${D}${sbindir}
-    install -m 0755 ${WORKDIR}/libretouch-ubi-attach \
+    install -m 0755 ${UNPACKDIR}/libretouch-ubi-attach \
         ${D}${sbindir}/libretouch-ubi-attach
 
     # /lib/udev/rules.d rather than /etc: this rule comes with the package, and
     # the /etc copy is where an installation overrides one.
     install -d ${D}${nonarch_base_libdir}/udev/rules.d
-    install -m 0644 ${WORKDIR}/99-libretouch-ubi-scrub.rules \
+    install -m 0644 ${UNPACKDIR}/99-libretouch-ubi-scrub.rules \
         ${D}${nonarch_base_libdir}/udev/rules.d/99-libretouch-ubi-scrub.rules
 }
 

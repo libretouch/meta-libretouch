@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 15e9c042b0250d8bcbc95e2456da4532712a133b Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 9 Aug 2026 08:30:00 +0000
 Subject: [PATCH 13/13] usb: gadget: ether: let the board supply the RNDIS MAC
@@ -47,87 +47,17 @@ configuration matches on.
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
 ---
---- a/include/net-common.h
-+++ b/include/net-common.h
-@@ -194,6 +194,21 @@
-  */
- int usb_ether_init(void);
- 
-+/**
-+ * board_usbnet_devaddr() - the USB ethernet gadget's own MAC address
-+ *
-+ * A board whose gadget address is fixed in hardware -- an eFuse, an EEPROM --
-+ * can return it here.  The USB ethernet gadget prefers it to the
-+ * CONFIG_USBNET_DEV_ADDR default and yields to an explicitly set
-+ * usbnet_devaddr.  It is the only way in for an SPL built with
-+ * SPL_ENV_IS_NOWHERE, which has no writable environment for a board to
-+ * publish an address in.
-+ *
-+ * @enetaddr:	returns the 6 byte hardware address
-+ * Return: 0 if an address was written, negative on error
-+ */
-+int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN]);
-+
- int eth_init(void);			/* Initialize the device */
- int eth_start_udev(struct udevice *dev); /* ->start() if not already running */
- int eth_send(void *packet, int length);	   /* Send a packet */
---- a/drivers/usb/gadget/ether.c
-+++ b/drivers/usb/gadget/ether.c
-@@ -2475,15 +2475,34 @@
- 	return 0;
- }
- 
-+__weak int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN])
-+{
-+	return -ENOSYS;
-+}
-+
- static int usb_eth_probe(struct udevice *dev)
- {
- 	struct ether_priv *priv = dev_get_priv(dev);
- 	struct eth_pdata *pdata = dev_get_plat(dev);
-+	uint8_t board_addr[ARP_HLEN];
-+	int have_board_addr;
- 
- 	priv->netdev = dev;
- 	l_priv = priv;
- 
--	get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
-+	/*
-+	 * An address the board knows to be its own outranks the defconfig
-+	 * constant.  Take it before seeding usbnet_devaddr, so that where the
-+	 * environment is writable it is this address that gets published and
-+	 * read back below, rather than the constant overwriting it.
-+	 */
-+	have_board_addr = !board_usbnet_devaddr(board_addr) &&
-+			  is_valid_ethaddr(board_addr);
-+	if (have_board_addr)
-+		memcpy(pdata->enetaddr, board_addr, ARP_HLEN);
-+	else
-+		get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
-+
- 	eth_env_set_enetaddr("usbnet_devaddr", pdata->enetaddr);
- 
- 	/* Configure default mac-addresses for the USB ethernet device */
-@@ -2493,6 +2512,15 @@
- #ifdef CONFIG_USBNET_HOST_ADDR
- 	strlcpy(host_addr, CONFIG_USBNET_HOST_ADDR, sizeof(host_addr));
- #endif
-+	/*
-+	 * Again, because the seeding above only reaches the gadget by way of
-+	 * the environment: an SPL built with SPL_ENV_IS_NOWHERE has none to
-+	 * write, env_set() needing a hashtable such an SPL never imports.  The
-+	 * environment still gets the last word below, where there is one.
-+	 */
-+	if (have_board_addr)
-+		snprintf(dev_addr, sizeof(dev_addr), "%pM", board_addr);
-+
- 	/* Check if the user overruled the MAC addresses */
- 	if (env_get("usbnet_devaddr"))
- 		strlcpy(dev_addr, env_get("usbnet_devaddr"),
+ board/libretouch/am335x/board.c     | 48 ++++++++++-------------------
+ configs/am335x_libretouch_defconfig |  1 -
+ drivers/usb/gadget/ether.c          | 30 +++++++++++++++++-
+ include/net-common.h                | 15 +++++++++
+ 4 files changed, 61 insertions(+), 33 deletions(-)
+
+diff --git a/board/libretouch/am335x/board.c b/board/libretouch/am335x/board.c
+index 41f408f42e5..cacff9a614e 100644
 --- a/board/libretouch/am335x/board.c
 +++ b/board/libretouch/am335x/board.c
-@@ -277,46 +277,34 @@
+@@ -277,46 +277,34 @@ static void libretouch_efuse_mac(const void *macid_lo, const void *macid_hi,
  }
  
  /*
@@ -191,7 +121,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  
  #if defined(CONFIG_BOARD_LATE_INIT) && !defined(CONFIG_XPL_BUILD)
  int board_late_init(void)
-@@ -340,8 +328,6 @@
+@@ -340,8 +328,6 @@ int board_late_init(void)
  			eth_env_set_enetaddr("eth1addr", mac_addr);
  	}
  
@@ -200,9 +130,11 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  	/*
  	 * Publish the SoundTouch board's identity -- module strap plus the
  	 * manufacturing-data record in NAND -- so the boot commands can name
+diff --git a/configs/am335x_libretouch_defconfig b/configs/am335x_libretouch_defconfig
+index 282b5888d68..c630ccec539 100644
 --- a/configs/am335x_libretouch_defconfig
 +++ b/configs/am335x_libretouch_defconfig
-@@ -35,7 +35,6 @@
+@@ -35,7 +35,6 @@ CONFIG_BOOTCOMMAND="run libretouch_boot"
  CONFIG_LOGLEVEL=3
  CONFIG_SYS_CONSOLE_INFO_QUIET=y
  CONFIG_ARCH_MISC_INIT=y
@@ -210,3 +142,85 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  CONFIG_SPL_SYS_MALLOC=y
  CONFIG_SPL_SYS_MALLOC_SIZE=0x800000
  # CONFIG_SPL_FS_EXT4 is not set
+diff --git a/drivers/usb/gadget/ether.c b/drivers/usb/gadget/ether.c
+index b3bab25e8ab..7edb5e8d1c3 100644
+--- a/drivers/usb/gadget/ether.c
++++ b/drivers/usb/gadget/ether.c
+@@ -2475,15 +2475,34 @@ int usb_ether_init(void)
+ 	return 0;
+ }
+ 
++__weak int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN])
++{
++	return -ENOSYS;
++}
++
+ static int usb_eth_probe(struct udevice *dev)
+ {
+ 	struct ether_priv *priv = dev_get_priv(dev);
+ 	struct eth_pdata *pdata = dev_get_plat(dev);
++	uint8_t board_addr[ARP_HLEN];
++	int have_board_addr;
+ 
+ 	priv->netdev = dev;
+ 	l_priv = priv;
+ 
+-	get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
++	/*
++	 * An address the board knows to be its own outranks the defconfig
++	 * constant.  Take it before seeding usbnet_devaddr, so that where the
++	 * environment is writable it is this address that gets published and
++	 * read back below, rather than the constant overwriting it.
++	 */
++	have_board_addr = !board_usbnet_devaddr(board_addr) &&
++			  is_valid_ethaddr(board_addr);
++	if (have_board_addr)
++		memcpy(pdata->enetaddr, board_addr, ARP_HLEN);
++	else
++		get_ether_addr(CONFIG_USBNET_DEV_ADDR, pdata->enetaddr);
++
+ 	eth_env_set_enetaddr("usbnet_devaddr", pdata->enetaddr);
+ 
+ 	/* Configure default mac-addresses for the USB ethernet device */
+@@ -2493,6 +2512,15 @@ static int usb_eth_probe(struct udevice *dev)
+ #ifdef CONFIG_USBNET_HOST_ADDR
+ 	strlcpy(host_addr, CONFIG_USBNET_HOST_ADDR, sizeof(host_addr));
+ #endif
++	/*
++	 * Again, because the seeding above only reaches the gadget by way of
++	 * the environment: an SPL built with SPL_ENV_IS_NOWHERE has none to
++	 * write, env_set() needing a hashtable such an SPL never imports.  The
++	 * environment still gets the last word below, where there is one.
++	 */
++	if (have_board_addr)
++		snprintf(dev_addr, sizeof(dev_addr), "%pM", board_addr);
++
+ 	/* Check if the user overruled the MAC addresses */
+ 	if (env_get("usbnet_devaddr"))
+ 		strlcpy(dev_addr, env_get("usbnet_devaddr"),
+diff --git a/include/net-common.h b/include/net-common.h
+index f5cff3e7c0c..f52ffec952a 100644
+--- a/include/net-common.h
++++ b/include/net-common.h
+@@ -194,6 +194,21 @@ int eth_env_set_enetaddr_by_index(const char *base_name, int index,
+  */
+ int usb_ether_init(void);
+ 
++/**
++ * board_usbnet_devaddr() - the USB ethernet gadget's own MAC address
++ *
++ * A board whose gadget address is fixed in hardware -- an eFuse, an EEPROM --
++ * can return it here.  The USB ethernet gadget prefers it to the
++ * CONFIG_USBNET_DEV_ADDR default and yields to an explicitly set
++ * usbnet_devaddr.  It is the only way in for an SPL built with
++ * SPL_ENV_IS_NOWHERE, which has no writable environment for a board to
++ * publish an address in.
++ *
++ * @enetaddr:	returns the 6 byte hardware address
++ * Return: 0 if an address was written, negative on error
++ */
++int board_usbnet_devaddr(uint8_t enetaddr[ARP_HLEN]);
++
+ int eth_init(void);			/* Initialize the device */
+ int eth_start_udev(struct udevice *dev); /* ->start() if not already running */
+ int eth_send(void *packet, int length);	   /* Send a packet */

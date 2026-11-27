@@ -19,7 +19,7 @@ FILES:libretouch-boot-splash-image = "${datadir}/libretouch/boot-splash.gif"
 
 inherit pkgconfig
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 do_compile() {
     # liblvgl.so compiles in DRM/KMS support but its own cmake link step
@@ -37,7 +37,7 @@ do_install() {
     install -m 0755 libretouch-gif-player ${D}${bindir}/libretouch-gif-player
 
     install -d ${D}${datadir}/libretouch
-    install -m 0644 ${WORKDIR}/libretouch.gif \
+    install -m 0644 ${UNPACKDIR}/libretouch.gif \
         ${D}${datadir}/libretouch/boot-splash.gif
 }
 

@@ -1,7 +1,7 @@
-From 4604e7fb9670dfad8220bdf610fa4686c3b7d201 Mon Sep 17 00:00:00 2001
+From 4a25bb8f455624a26e1d67f14a95bbdf95bb83aa Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:37:25 +0000
-Subject: [PATCH 09/11] usb: gadget: survive the AM335x ROM's RNDIS handoff on
+Subject: [PATCH 09/13] usb: gadget: survive the AM335x ROM's RNDIS handoff on
  libretouch
 
 When the SPL is loaded over USB, the ROM has already run an RNDIS gadget
@@ -117,10 +117,10 @@ index 6bb419ae2ab..45dbca5b167 100644
  	return 0;
  err1:
 diff --git a/drivers/usb/musb-new/ti-musb.c b/drivers/usb/musb-new/ti-musb.c
-index fcd55bdd972..c700c2d3779 100644
+index 79fbe95729c..a25970e389c 100644
 --- a/drivers/usb/musb-new/ti-musb.c
 +++ b/drivers/usb/musb-new/ti-musb.c
-@@ -252,6 +252,11 @@ static int ti_musb_peripheral_probe(struct udevice *dev)
+@@ -258,6 +258,11 @@ static int ti_musb_peripheral_probe(struct udevice *dev)
  
  	/* Static AM33xx SPL platform data does not set the controller role. */
  	plat->plat.mode = MUSB_PERIPHERAL;

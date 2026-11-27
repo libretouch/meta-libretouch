@@ -27,7 +27,6 @@ PV = "0.1.0+git"
 ERROR_QA:remove = "version-going-backwards"
 WARN_QA:append = " version-going-backwards"
 
-S = "${WORKDIR}/git"
 
 inherit cargo pkgconfig systemd useradd
 

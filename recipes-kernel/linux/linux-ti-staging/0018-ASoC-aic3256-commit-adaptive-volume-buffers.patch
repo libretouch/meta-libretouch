@@ -1,4 +1,4 @@
-From 7f40d2e32d285b3f653249d3238c47abf55d6278 Mon Sep 17 00:00:00 2001
+From 9462c85a571a20cac17a8c58a5b3e5561ba28ce4 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Mon, 10 Aug 2026 00:25:00 +0000
 Subject: [PATCH] ASoC: aic3256: commit adaptive volume buffers
@@ -19,11 +19,12 @@ trigger so it runs once frames are flowing and before the machine driver's
 150 ms unmute delay expires.  Volume changes made during active playback
 commit synchronously.  The codec trigger itself remains free of sleeping SPI
 access.
-
 ---
- sound/soc/codecs/libretouch-aic3256.c | 67 +++++++++++++++++++++++++++--
+ sound/soc/codecs/libretouch-aic3256.c | 67 +++++++++++++++++++++++++--
  1 file changed, 64 insertions(+), 3 deletions(-)
 
+diff --git a/sound/soc/codecs/libretouch-aic3256.c b/sound/soc/codecs/libretouch-aic3256.c
+index 6e6320fb298b..ae724b698862 100644
 --- a/sound/soc/codecs/libretouch-aic3256.c
 +++ b/sound/soc/codecs/libretouch-aic3256.c
 @@ -95,9 +95,10 @@
@@ -40,7 +41,7 @@ access.
   */
  #define LIBRETOUCH_AIC3256_DACCOEF_A	(44 * 128 + 0x14)
  #define LIBRETOUCH_AIC3256_DACCOEF_B	(62 * 128 + 0x14)
-@@ -139,6 +140,7 @@
+@@ -139,6 +140,7 @@ struct libretouch_aic3256_priv {
  	unsigned long active_streams;
  	struct snd_soc_component *component;
  	struct delayed_work pll_relock_work;
@@ -48,7 +49,7 @@ access.
  	struct dentry *debugfs_dir;
  	u16 dbg_page;
  	u16 dbg_reg;
-@@ -773,6 +775,51 @@
+@@ -773,6 +775,51 @@ static void libretouch_aic3256_volcoef_word(u32 src, u8 out[4])
  	out[3] = wire & 0xff;
  }
  
@@ -100,7 +101,7 @@ access.
  static int libretouch_aic3256_apply_volume(struct snd_soc_component *component,
  				       u8 vol)
  {
-@@ -861,6 +908,12 @@
+@@ -861,6 +908,12 @@ static int spotty_vol_put(struct snd_kcontrol *kcontrol,
  	ret = libretouch_aic3256_apply_volume(component, priv->volume);
  	if (ret < 0)
  		return ret;
@@ -113,7 +114,7 @@ access.
  
  	return 1;
  }
-@@ -1114,11 +1167,16 @@
+@@ -1114,11 +1167,16 @@ static int libretouch_aic3256_trigger(struct snd_pcm_substream *substream, int c
  		 */
  		mod_delayed_work(system_wq, &priv->pll_relock_work,
  				 msecs_to_jiffies(5));
@@ -130,7 +131,7 @@ access.
  		if (!priv->active_streams)
  			cancel_delayed_work(&priv->pll_relock_work);
  		dev_dbg(component->dev,
-@@ -1175,6 +1233,8 @@
+@@ -1175,6 +1233,8 @@ static int libretouch_aic3256_component_probe(struct snd_soc_component *componen
  	priv->component = component;
  	INIT_DELAYED_WORK(&priv->pll_relock_work,
  			  libretouch_aic3256_pll_relock_work);
@@ -139,7 +140,7 @@ access.
  
  	ret = device_property_read_string(component->dev, "firmware-name",
  					  &fw_name);
-@@ -1262,6 +1322,7 @@
+@@ -1262,6 +1322,7 @@ static void libretouch_aic3256_component_remove(struct snd_soc_component *compon
  		snd_soc_component_get_drvdata(component);
  
  	cancel_delayed_work_sync(&priv->pll_relock_work);
@@ -147,5 +148,3 @@ access.
  	priv->component = NULL;
  }
  
--- 
-2.50.1

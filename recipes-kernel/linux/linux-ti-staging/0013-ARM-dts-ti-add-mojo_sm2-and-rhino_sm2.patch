@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 2fd76e02c4bcc5fa426dcc94deedee585fb8c517 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 10:22:24 +0000
 Subject: [PATCH] ARM: dts: ti: add mojo_sm2 and rhino_sm2
@@ -25,22 +25,22 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 ---
  arch/arm/boot/dts/ti/omap/Makefile            |   2 +
  arch/arm/boot/dts/ti/omap/mojo-sm2.dts        |  25 +
- arch/arm/boot/dts/ti/omap/rhino-sm2.dts       | 189 +++++
+ arch/arm/boot/dts/ti/omap/rhino-sm2.dts       | 186 +++++
  arch/arm/boot/dts/ti/omap/sm2-common.dtsi     |  14 +-
  .../boot/dts/ti/omap/sm2-speaker-common.dtsi  | 431 ++++++++++++
  .../boot/dts/ti/omap/spotty-mojo-common.dtsi  | 251 +++++++
  arch/arm/boot/dts/ti/omap/spotty-sm2.dts      | 648 +-----------------
- 7 files changed, 921 insertions(+), 639 deletions(-)
+ 7 files changed, 918 insertions(+), 639 deletions(-)
  create mode 100644 arch/arm/boot/dts/ti/omap/mojo-sm2.dts
  create mode 100644 arch/arm/boot/dts/ti/omap/rhino-sm2.dts
  create mode 100644 arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
  create mode 100644 arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
 
 diff --git a/arch/arm/boot/dts/ti/omap/Makefile b/arch/arm/boot/dts/ti/omap/Makefile
-index ea74d7a9bd0b..745f13cb067c 100644
+index cf08fb7b599e..d772dfc5a546 100644
 --- a/arch/arm/boot/dts/ti/omap/Makefile
 +++ b/arch/arm/boot/dts/ti/omap/Makefile
-@@ -128,6 +128,8 @@ dtb-$(CONFIG_SOC_AM33XX) += \
+@@ -123,6 +123,8 @@ dtb-$(CONFIG_SOC_AM33XX) += \
  	am335x-wega-rdk.dtb \
  	am335x-osd3358-sm-red.dtb \
  	spotty-sm2.dtb \
@@ -82,7 +82,7 @@ index 000000000000..90cc87321199
 +};
 diff --git a/arch/arm/boot/dts/ti/omap/rhino-sm2.dts b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
 new file mode 100644
-index 000000000000..6e6059e80290
+index 000000000000..1de47c14d262
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/rhino-sm2.dts
 @@ -0,0 +1,186 @@
@@ -276,7 +276,7 @@ diff --git a/arch/arm/boot/dts/ti/omap/sm2-common.dtsi b/arch/arm/boot/dts/ti/om
 index 3164389f063f..56f2416e7ac0 100644
 --- a/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
 +++ b/arch/arm/boot/dts/ti/omap/sm2-common.dtsi
-@@ -80,11 +80,23 @@ &am33xx_pinmux {
+@@ -80,11 +80,23 @@ spi1_pins: spi1-pins {
  			AM33XX_PADCONF(AM335X_PIN_ECAP0_IN_PWM0_OUT, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_sclk */
  			AM33XX_PADCONF(AM335X_PIN_UART0_CTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d0 (MOSI) */
  			AM33XX_PADCONF(AM335X_PIN_UART0_RTSN, PIN_INPUT_PULLUP, MUX_MODE4) /* spi1_d1 (MISO) */
@@ -303,7 +303,7 @@ index 3164389f063f..56f2416e7ac0 100644
  			AM33XX_PADCONF(AM335X_PIN_LCD_DATA13, PIN_INPUT_PULLDOWN, MUX_MODE3) /* mcasp0_fsr */
 diff --git a/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi b/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
 new file mode 100644
-index 000000000000..2e572c153585
+index 000000000000..754e6a6d6178
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/sm2-speaker-common.dtsi
 @@ -0,0 +1,431 @@
@@ -740,7 +740,7 @@ index 000000000000..2e572c153585
 +};
 diff --git a/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
 new file mode 100644
-index 000000000000..8606824b3ac0
+index 000000000000..96890ad422a2
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
 @@ -0,0 +1,251 @@
@@ -996,7 +996,7 @@ index 000000000000..8606824b3ac0
 +		"";
 +};
 diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
-index 0dd46f1eebd1..e1c97a105ab1 100644
+index 4cede1c6c1fb..e1c97a105ab1 100644
 --- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 +++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 @@ -2,649 +2,21 @@

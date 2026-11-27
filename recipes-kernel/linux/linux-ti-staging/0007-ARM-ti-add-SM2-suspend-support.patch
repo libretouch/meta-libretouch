@@ -1,4 +1,4 @@
-From a093f1d2f3d9bb207c734c58a8a0a33234f7255c Mon Sep 17 00:00:00 2001
+From 9017b5539cd6d611c20a3ff5bcf7f897034355c6 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:13 +0000
 Subject: [PATCH] ARM: ti: add SM2 suspend support
@@ -11,7 +11,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  3 files changed, 79 insertions(+)
 
 diff --git a/drivers/bus/ti-sysc.c b/drivers/bus/ti-sysc.c
-index 8da0bbefedfb..af28e5b5a12e 100644
+index 610354ce7f8f..7ad34619d85c 100644
 --- a/drivers/bus/ti-sysc.c
 +++ b/drivers/bus/ti-sysc.c
 @@ -24,6 +24,7 @@
@@ -22,7 +22,7 @@ index 8da0bbefedfb..af28e5b5a12e 100644
  #include <linux/reset.h>
  #include <linux/of_address.h>
  #include <linux/of_platform.h>
-@@ -157,6 +158,7 @@ struct sysc {
+@@ -158,6 +159,7 @@ struct sysc {
  	unsigned int enabled:1;
  	unsigned int needs_resume:1;
  	unsigned int child_needs_resume:1;
@@ -30,7 +30,7 @@ index 8da0bbefedfb..af28e5b5a12e 100644
  	struct delayed_work idle_work;
  	void (*pre_reset_quirk)(struct sysc *sysc);
  	void (*post_reset_quirk)(struct sysc *sysc);
-@@ -717,6 +719,7 @@ static void sysc_check_quirk_stdout(struct sysc *ddata,
+@@ -718,6 +720,7 @@ static void sysc_check_quirk_stdout(struct sysc *ddata,
  	if (np != stdout_path)
  		return;
  
@@ -38,7 +38,7 @@ index 8da0bbefedfb..af28e5b5a12e 100644
  	ddata->cfg.quirks |= SYSC_QUIRK_NO_IDLE_ON_INIT |
  				SYSC_QUIRK_NO_RESET_ON_INIT;
  }
-@@ -1425,6 +1428,22 @@ static int __maybe_unused sysc_noirq_suspend(struct device *dev)
+@@ -1426,6 +1429,22 @@ static int __maybe_unused sysc_noirq_suspend(struct device *dev)
  	if (!ddata->enabled)
  		return 0;
  
@@ -144,7 +144,7 @@ index 1858a77401f8..0c4fe8eba27a 100644
  	.probe = pwm_omap_dmtimer_probe,
  	.remove = pwm_omap_dmtimer_remove,
 diff --git a/drivers/soc/ti/wkup_m3_ipc.c b/drivers/soc/ti/wkup_m3_ipc.c
-index 88f774db9208..aff1b6cf379b 100644
+index 5845fc652adc..c7a099ea7b67 100644
 --- a/drivers/soc/ti/wkup_m3_ipc.c
 +++ b/drivers/soc/ti/wkup_m3_ipc.c
 @@ -620,6 +620,15 @@ static int wkup_m3_ipc_probe(struct platform_device *pdev)

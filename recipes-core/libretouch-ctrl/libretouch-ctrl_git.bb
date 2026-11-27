@@ -17,10 +17,10 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
 # but because libretouch-ctrl depends on batahola-core and batahola-ipc
 # through cargo *path* dependencies that reach outside its own repository
 # (../batahola/crates/...).  The two destsuffixes reproduce that sibling
-# layout inside WORKDIR so the paths resolve.
+# layout inside UNPACKDIR so the paths resolve.
 SRC_URI = " \
-    git://github.com/libretouch/libretouch-ctrl.git;protocol=https;branch=main;name=ctrl;destsuffix=git/libretouch-ctrl \
-    git://github.com/libretouch/batahola.git;protocol=https;branch=main;name=batahola;destsuffix=git/batahola \
+    git://github.com/libretouch/libretouch-ctrl.git;protocol=https;branch=main;name=ctrl;destsuffix=libretouch-ctrl \
+    git://github.com/libretouch/batahola.git;protocol=https;branch=main;name=batahola;destsuffix=batahola \
 "
 
 # AUTOREV for both: active development, no tags.  Pin both for a release.
@@ -42,7 +42,7 @@ PV = "0.1.0+git"
 ERROR_QA:remove = "version-going-backwards"
 WARN_QA:append = " version-going-backwards"
 
-S = "${WORKDIR}/git/libretouch-ctrl"
+S = "${UNPACKDIR}/libretouch-ctrl"
 
 inherit cargo systemd useradd
 

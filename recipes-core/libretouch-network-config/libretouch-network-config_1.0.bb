@@ -23,11 +23,11 @@ LIBRETOUCH_USB_NETWORK_DROPIN = "${sysconfdir}/systemd/network/60-usb.network.d"
 
 do_install() {
     install -d ${D}${LIBRETOUCH_NETWORK_DIR}
-    install -m 0644 ${WORKDIR}/10-bco.link ${D}${LIBRETOUCH_NETWORK_DIR}/10-bco.link
-    install -m 0644 ${WORKDIR}/20-wired.network ${D}${LIBRETOUCH_NETWORK_DIR}/20-wired.network
+    install -m 0644 ${UNPACKDIR}/10-bco.link ${D}${LIBRETOUCH_NETWORK_DIR}/10-bco.link
+    install -m 0644 ${UNPACKDIR}/20-wired.network ${D}${LIBRETOUCH_NETWORK_DIR}/20-wired.network
 
     install -d ${D}${LIBRETOUCH_USB_NETWORK_DROPIN}
-    install -m 0644 ${WORKDIR}/10-dhcp-client-id.conf ${D}${LIBRETOUCH_USB_NETWORK_DROPIN}/10-dhcp-client-id.conf
+    install -m 0644 ${UNPACKDIR}/10-dhcp-client-id.conf ${D}${LIBRETOUCH_USB_NETWORK_DROPIN}/10-dhcp-client-id.conf
 }
 
 FILES:${PN} = " \

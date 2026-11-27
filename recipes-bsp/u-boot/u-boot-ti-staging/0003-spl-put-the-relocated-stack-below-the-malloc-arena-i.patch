@@ -1,7 +1,7 @@
-From 570283d42e1bc723e85df7288369814ba29284cc Mon Sep 17 00:00:00 2001
+From 7281c71f691840cf857aac4d40d24ffd51a1d3b9 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:35:32 +0000
-Subject: [PATCH 03/11] spl: put the relocated stack below the malloc arena it
+Subject: [PATCH 03/13] spl: put the relocated stack below the malloc arena it
  just reserved
 
 spl_relocate_stack_gd() starts from CONFIG_SPL_STACK_R_ADDR and, when
@@ -22,10 +22,10 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/common/spl/spl.c b/common/spl/spl.c
-index 1ceb63daf31..ecd506ecd33 100644
+index fd915d9564b..8256fa97862 100644
 --- a/common/spl/spl.c
 +++ b/common/spl/spl.c
-@@ -910,7 +910,7 @@ ulong spl_relocate_stack_gd(void)
+@@ -954,7 +954,7 @@ ulong spl_relocate_stack_gd(void)
  	}
  #endif
  	/* Get stack position: use 8-byte alignment for ABI compliance */

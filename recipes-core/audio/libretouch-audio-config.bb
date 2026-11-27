@@ -14,7 +14,7 @@ SRC_URI = "file://asound.conf \
            file://ucm2/libretouch/HiFi.conf \
 "
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 do_install() {
     # UCM.  alsa-lib looks the card up twice: once under the card's driver
@@ -22,18 +22,18 @@ do_install() {
     # to exist or the lookup fails with -2, which is what PipeWire was hitting
     # before it fell back to its generic profile.
     install -d ${D}${datadir}/alsa/ucm2/libretouch
-    install -m 0644 ${WORKDIR}/ucm2/libretouch/libretouch.conf \
+    install -m 0644 ${UNPACKDIR}/ucm2/libretouch/libretouch.conf \
         ${D}${datadir}/alsa/ucm2/libretouch/libretouch.conf
-    install -m 0644 ${WORKDIR}/ucm2/libretouch/HiFi.conf \
+    install -m 0644 ${UNPACKDIR}/ucm2/libretouch/HiFi.conf \
         ${D}${datadir}/alsa/ucm2/libretouch/HiFi.conf
     install -d ${D}${datadir}/alsa/ucm2/conf.d/libretouch
     ln -sf ../../libretouch/libretouch.conf \
         ${D}${datadir}/alsa/ucm2/conf.d/libretouch/libretouch.conf
 
     install -d ${D}${sysconfdir}
-    install -m 0644 ${WORKDIR}/asound.conf ${D}${sysconfdir}/asound.conf
+    install -m 0644 ${UNPACKDIR}/asound.conf ${D}${sysconfdir}/asound.conf
     install -d ${D}${sysconfdir}/modules-load.d
-    install -m 0644 ${WORKDIR}/libretouch-audio.conf \
+    install -m 0644 ${UNPACKDIR}/libretouch-audio.conf \
         ${D}${sysconfdir}/modules-load.d/libretouch-audio.conf
 
     # The 46875 Hz codec rate again, for the two consumers that cannot read
@@ -41,15 +41,15 @@ do_install() {
     # than in their own recipes so the number lives in one place -- three
     # copies that can disagree is how a 0.16% pitch error gets shipped.
     install -d ${D}${sysconfdir}/pipewire/pipewire.conf.d
-    install -m 0644 ${WORKDIR}/10-libretouch-rate.conf \
+    install -m 0644 ${UNPACKDIR}/10-libretouch-rate.conf \
         ${D}${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf
 
     install -d ${D}${sysconfdir}/wireplumber/wireplumber.conf.d
-    install -m 0644 ${WORKDIR}/20-libretouch-alsa.conf \
+    install -m 0644 ${UNPACKDIR}/20-libretouch-alsa.conf \
         ${D}${sysconfdir}/wireplumber/wireplumber.conf.d/20-libretouch-alsa.conf
 
     install -d ${D}${sysconfdir}/batahola/config.d
-    install -m 0644 ${WORKDIR}/10-libretouch-rate.toml \
+    install -m 0644 ${UNPACKDIR}/10-libretouch-rate.toml \
         ${D}${sysconfdir}/batahola/config.d/10-libretouch-rate.toml
 
     # The aux plugin's own settings.  Not a config.d drop-in: plugin settings
@@ -59,7 +59,7 @@ do_install() {
     # derived from the UCM profile installed above -- the two have to move
     # together.
     install -d ${D}${sysconfdir}/batahola/plugins.d
-    install -m 0644 ${WORKDIR}/aux.toml \
+    install -m 0644 ${UNPACKDIR}/aux.toml \
         ${D}${sysconfdir}/batahola/plugins.d/aux.toml
 }
 

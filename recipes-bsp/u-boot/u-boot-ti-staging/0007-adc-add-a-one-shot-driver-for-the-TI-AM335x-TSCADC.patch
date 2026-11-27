@@ -1,7 +1,7 @@
-From 42f2e9a4d4638a8f465104da3f5696b45c0724c0 Mon Sep 17 00:00:00 2001
+From bf243845b426cfaf5d4f25ecae965dc9ce846791 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:36:06 +0000
-Subject: [PATCH 07/11] adc: add a one-shot driver for the TI AM335x TSCADC
+Subject: [PATCH 07/13] adc: add a one-shot driver for the TI AM335x TSCADC
 
 The AM335x TSCADC has eight general-purpose analogue inputs, and boards
 use them for things U-Boot has to know before it loads anything -- a
@@ -25,7 +25,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  create mode 100644 drivers/adc/ti-am335x-adc.c
 
 diff --git a/drivers/adc/Kconfig b/drivers/adc/Kconfig
-index 37235f557a3..1718b0dfcab 100644
+index 2b45f9e5eba..baa6d7e636f 100644
 --- a/drivers/adc/Kconfig
 +++ b/drivers/adc/Kconfig
 @@ -26,6 +26,17 @@ config ADC_EXYNOS

@@ -28,15 +28,15 @@ SRC_URI += " \
 # override an earlier one.
 KERNEL_DEFCONFIG = "${@'file://' + d.getVar('LIBRETOUCH_KERNEL_DEFCONFIG') if d.getVar('LIBRETOUCH_KERNEL_DEFCONFIG') else 'file://defconfig'}"
 SRC_URI += "${@' '.join('file://' + f for f in (d.getVar('LIBRETOUCH_KERNEL_FRAGMENTS') or '').split())}"
-KERNEL_CONFIG_FRAGMENTS += "${@' '.join(d.getVar('WORKDIR') + '/' + f for f in (d.getVar('LIBRETOUCH_KERNEL_FRAGMENTS') or '').split())}"
+KERNEL_CONFIG_FRAGMENTS += "${@' '.join(d.getVar('UNPACKDIR') + '/' + f for f in (d.getVar('LIBRETOUCH_KERNEL_FRAGMENTS') or '').split())}"
 
-# meta-ti's do_configure starts from ${WORKDIR}/defconfig unconditionally, and
+# meta-ti's do_configure starts from ${UNPACKDIR}/defconfig unconditionally, and
 # its ti33x/defconfig outranks anything we could ship under that plain name in
 # the FILESPATH lookup -- hence the distinct file name plus this copy.
 # Machines without LIBRETOUCH_KERNEL_DEFCONFIG (e.g. beaglebone) are unaffected.
 do_configure:prepend() {
-	if [ -n "${LIBRETOUCH_KERNEL_DEFCONFIG}" ] && [ -e ${WORKDIR}/${LIBRETOUCH_KERNEL_DEFCONFIG} ]; then
-		install -m 0644 ${WORKDIR}/${LIBRETOUCH_KERNEL_DEFCONFIG} ${WORKDIR}/defconfig
+	if [ -n "${LIBRETOUCH_KERNEL_DEFCONFIG}" ] && [ -e ${UNPACKDIR}/${LIBRETOUCH_KERNEL_DEFCONFIG} ]; then
+		install -m 0644 ${UNPACKDIR}/${LIBRETOUCH_KERNEL_DEFCONFIG} ${UNPACKDIR}/defconfig
 	fi
 }
 

@@ -1,4 +1,4 @@
-From 3e0c9d99fc6e2b38c4a55f5d1dfd0d034783ad5a Mon Sep 17 00:00:00 2001
+From 9538b5041ed2fb9706e1a431001ac5eee9176d51 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 2 Aug 2026 09:38:11 +0000
 Subject: [PATCH] net: usb: preserve legacy CDC behavior for DM870

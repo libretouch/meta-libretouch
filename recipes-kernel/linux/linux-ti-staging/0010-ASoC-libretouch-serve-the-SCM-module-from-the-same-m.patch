@@ -1,4 +1,4 @@
-From 1a7268287d3e4dd70d00beb5b03ad63c42f459df Mon Sep 17 00:00:00 2001
+From 98b9da6d06fbe81702ebf16147b327fcea2f7b84 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 22:53:04 +0000
 Subject: [PATCH] ASoC: libretouch: serve the SCM module from the same machine
@@ -61,7 +61,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  rename sound/soc/ti/{libretouch-sm2.c => libretouch.c} (54%)
 
 diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
-index b3a0d3aa423e..284c663d0cb8 100644
+index 7709bf9c96d0..12d482ca3790 100644
 --- a/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 +++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 @@ -286,8 +286,14 @@ &gpio3 {
@@ -85,7 +85,7 @@ diff --git a/arch/arm/boot/dts/ti/omap/scm-common.dtsi b/arch/arm/boot/dts/ti/om
 index 32e236ae196e..54ec02dba7da 100644
 --- a/arch/arm/boot/dts/ti/omap/scm-common.dtsi
 +++ b/arch/arm/boot/dts/ti/omap/scm-common.dtsi
-@@ -155,14 +155,22 @@ &am33xx_pinmux {
+@@ -155,14 +155,22 @@ AM33XX_PADCONF(AM335X_PIN_UART1_RTSN, PIN_INPUT_PULLDOWN, MUX_MODE7)
  		>;
  	};
  
@@ -114,7 +114,7 @@ index 32e236ae196e..54ec02dba7da 100644
  		>;
  	};
  
-@@ -177,11 +185,18 @@ &am33xx_pinmux {
+@@ -177,11 +185,18 @@ AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_INPUT_PULLDOWN, MUX_MODE7)
  		>;
  	};
  
@@ -137,7 +137,7 @@ index 32e236ae196e..54ec02dba7da 100644
  	};
  
 diff --git a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
-index c5d2f36ad637..0dd46f1eebd1 100644
+index 1ddfb7154325..4cede1c6c1fb 100644
 --- a/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 +++ b/arch/arm/boot/dts/ti/omap/spotty-sm2.dts
 @@ -461,6 +461,12 @@ &mcasp0 {
@@ -166,7 +166,7 @@ index c5d2f36ad637..0dd46f1eebd1 100644
  	tx-num-evt = <32>;
  	rx-num-evt = <32>;
 diff --git a/sound/soc/ti/Kconfig b/sound/soc/ti/Kconfig
-index ac304fe64ad0..abc5aeb993ae 100644
+index baa5d4a4fde5..5a54f0d75458 100644
 --- a/sound/soc/ti/Kconfig
 +++ b/sound/soc/ti/Kconfig
 @@ -192,14 +192,16 @@ config SND_SOC_J721E_EVM
@@ -212,10 +212,10 @@ index 7f0a05510982..9529d0d3988a 100644
 -obj-$(CONFIG_SND_SOC_LIBRETOUCH_SM2) += snd-soc-libretouch-sm2.o
 +obj-$(CONFIG_SND_SOC_LIBRETOUCH) += snd-soc-libretouch.o
 diff --git a/sound/soc/ti/davinci-mcasp.c b/sound/soc/ti/davinci-mcasp.c
-index ac36f055b244..b6e6dbbf8c70 100644
+index 5656907b0e7a..770a5b5b6142 100644
 --- a/sound/soc/ti/davinci-mcasp.c
 +++ b/sound/soc/ti/davinci-mcasp.c
-@@ -123,6 +123,8 @@ struct davinci_mcasp {
+@@ -133,6 +133,8 @@ struct davinci_mcasp {
  	int	max_format_width;
  	u8	active_serializers[2];
  	bool	keep_tx_active_for_capture;
@@ -224,7 +224,7 @@ index ac36f055b244..b6e6dbbf8c70 100644
  	bool	capture_tx_companion_active;
  	bool	tx_always_on;
  	bool	playback_buffer_dumped;
-@@ -393,20 +395,29 @@ static void mcasp_apply_libretouch_framing(struct davinci_mcasp *mcasp)
+@@ -421,20 +423,29 @@ static void mcasp_apply_libretouch_framing(struct davinci_mcasp *mcasp)
  	mcasp_set_reg(mcasp, DAVINCI_MCASP_TXTDM_REG, 0x00000003);
  }
  
@@ -266,7 +266,7 @@ index ac36f055b244..b6e6dbbf8c70 100644
  }
  
  static void mcasp_start_rx(struct davinci_mcasp *mcasp)
-@@ -2567,6 +2578,14 @@ static int davinci_mcasp_get_config(struct davinci_mcasp *mcasp,
+@@ -2723,6 +2734,14 @@ static int davinci_mcasp_get_config(struct davinci_mcasp *mcasp,
  	mcasp->keep_tx_active_for_capture =
  		of_property_read_bool(np, "ti,keep-tx-active-for-capture");
  
@@ -285,7 +285,7 @@ diff --git a/sound/soc/ti/libretouch-sm2.c b/sound/soc/ti/libretouch.c
 similarity index 54%
 rename from sound/soc/ti/libretouch-sm2.c
 rename to sound/soc/ti/libretouch.c
-index 04a1638e409b..8728f19c4e27 100644
+index a62b6d2d7da3..0d982fcebb90 100644
 --- a/sound/soc/ti/libretouch-sm2.c
 +++ b/sound/soc/ti/libretouch.c
 @@ -1,14 +1,22 @@
@@ -831,7 +831,7 @@ index 04a1638e409b..8728f19c4e27 100644
 -	.dai_fmt	= SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_CBS_CFS,
 -	SND_SOC_DAILINK_REG(libretouch_sm2),
 -};
-+	link->dai_fmt = SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_CBS_CFS;
++	link->dai_fmt = SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_CBC_CFC;
 +
 +	link->cpus = &priv->cpu_dlc;
 +	link->num_cpus = 1;

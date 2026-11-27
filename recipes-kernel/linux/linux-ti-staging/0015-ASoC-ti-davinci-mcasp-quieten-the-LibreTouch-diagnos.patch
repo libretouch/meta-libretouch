@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 95df51576d3fb2989827cf717bb1044eebcece51 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 22:50:00 +0000
 Subject: [PATCH] ASoC: ti: davinci-mcasp: quieten the LibreTouch diagnostics
@@ -18,9 +18,14 @@ seeing.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 ---
+ sound/soc/ti/davinci-mcasp.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/sound/soc/ti/davinci-mcasp.c b/sound/soc/ti/davinci-mcasp.c
+index 770a5b5b6142..06f8f6eae044 100644
 --- a/sound/soc/ti/davinci-mcasp.c
 +++ b/sound/soc/ti/davinci-mcasp.c
-@@ -179,7 +179,7 @@
+@@ -193,7 +193,7 @@ static void mcasp_dump_audio_regs(struct davinci_mcasp *mcasp, const char *tag,
  	const char *stream_name =
  		(stream == SNDRV_PCM_STREAM_CAPTURE) ? "capture" : "playback";
  
@@ -29,7 +34,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 "%s(%s): PFUNC=0x%08x PDIR=0x%08x PDOUT=0x%08x PDIN=0x%08x pdir_shadow=0x%08lx GBLCTL=0x%08x RMASK=0x%08x RFMT=0x%08x AFSRCTL=0x%08x ACLKRCTL=0x%08x AHCLKRCTL=0x%08x RTDM=0x%08x RSTAT=0x%08x RSLOT=0x%08x RCLKCHK=0x%08x XMASK=0x%08x XFMT=0x%08x AFSXCTL=0x%08x ACLKXCTL=0x%08x AHCLKXCTL=0x%08x XTDM=0x%08x XSTAT=0x%08x XSLOT=0x%08x XCLKCHK=0x%08x SRCTL0=0x%08x SRCTL1=0x%08x SRCTL2=0x%08x SRCTL3=0x%08x SRCTL4=0x%08x SRCTL5=0x%08x\n",
  		 tag,
  		 stream_name,
-@@ -234,7 +234,7 @@
+@@ -248,7 +248,7 @@ static void mcasp_dump_playback_buffer_once(struct davinci_mcasp *mcasp,
  	words = (const u32 *)runtime->dma_area;
  	samples16 = (const s16 *)runtime->dma_area;
  
@@ -38,7 +43,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 "playback-dma-snapshot: dma_area=%p dma_bytes=%zu rate=%u ch=%u fmt=%u appl_ptr=%lu hw_ptr=%lu words[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x s16[0..15]=%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
  		 runtime->dma_area, bytes, runtime->rate, runtime->channels,
  		 runtime->format, runtime->control->appl_ptr,
-@@ -616,7 +616,7 @@
+@@ -643,7 +643,7 @@ static void mcasp_libretouch_start_permanent_tx(struct davinci_mcasp *mcasp)
  
  	mcasp->tx_always_on = true;
  
@@ -47,7 +52,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 "LibreTouch: McASP TX running permanently, GBLCTLX=0x%08x AFSXCTL=0x%08x ACLKXCTL=0x%08x AHCLKXCTL=0x%08x\n",
  		 mcasp_get_reg(mcasp, DAVINCI_MCASP_GBLCTLX_REG),
  		 mcasp_get_reg(mcasp, DAVINCI_MCASP_TXFMCTL_REG),
-@@ -831,7 +831,7 @@
+@@ -864,7 +864,7 @@ static int davinci_mcasp_set_dai_fmt(struct snd_soc_dai *cpu_dai,
  	bool fs_pol_rising;
  	bool inv_fs = false;
  
@@ -56,7 +61,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 __func__, fmt,
  		 (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) == SND_SOC_DAIFMT_BP_FP,
  		 (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) == SND_SOC_DAIFMT_BC_FC);
-@@ -1788,7 +1788,7 @@
+@@ -1832,7 +1832,7 @@ static int davinci_mcasp_hw_params(struct snd_pcm_substream *substream,
  	int ret;
  	unsigned int sysclk_freq = mcasp_get_sysclk_freq(mcasp, substream->stream);
  
@@ -65,7 +70,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 "%s: rate=%u ch=%u fmt=0x%08x bclk_master=%d sysclk=%u bclk_div=%u\n",
  		 __func__, params_rate(params), channels, mcasp->dai_fmt,
  		 mcasp->bclk_master, sysclk_freq,
-@@ -1904,7 +1904,7 @@
+@@ -1959,7 +1959,7 @@ static int davinci_mcasp_trigger(struct snd_pcm_substream *substream,
  	struct davinci_mcasp *mcasp = snd_soc_dai_get_drvdata(cpu_dai);
  	int ret = 0;
  
@@ -74,6 +79,3 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  		 __func__, cmd, substream->stream);
  
  	switch (cmd) {
--- 
-2.43.0
-

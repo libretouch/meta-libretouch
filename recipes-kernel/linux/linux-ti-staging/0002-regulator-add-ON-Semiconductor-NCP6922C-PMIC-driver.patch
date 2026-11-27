@@ -1,4 +1,4 @@
-From 10a5dc2285abc5ae05ec9abe08eb1d039851d74f Mon Sep 17 00:00:00 2001
+From e188b2c2154c172576f1699741b52589b299b123 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:42 +0000
 Subject: [PATCH] regulator: add ON Semiconductor NCP6922C PMIC driver
@@ -139,10 +139,10 @@ index 000000000000..c0d579defd39
 +    };
 +...
 diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
-index 3a694945739c..ab71120b4670 100644
+index d84f3d054c59..644088eaf997 100644
 --- a/drivers/regulator/Kconfig
 +++ b/drivers/regulator/Kconfig
-@@ -952,6 +952,18 @@ config REGULATOR_MTK_DVFSRC
+@@ -980,6 +980,18 @@ config REGULATOR_MTK_DVFSRC
  	  of Mediatek. It allows for voting on regulator state
  	  between multiple users.
  
@@ -162,10 +162,10 @@ index 3a694945739c..ab71120b4670 100644
  	tristate "TI Palmas PMIC Regulators"
  	depends on MFD_PALMAS
 diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
-index 3d5a803dce8a..c01b5f903aa2 100644
+index b3101376029d..ca535cc0f0a6 100644
 --- a/drivers/regulator/Makefile
 +++ b/drivers/regulator/Makefile
-@@ -113,6 +113,7 @@ obj-$(CONFIG_REGULATOR_MT6370) += mt6370-regulator.o
+@@ -116,6 +116,7 @@ obj-$(CONFIG_REGULATOR_MT6370) += mt6370-regulator.o
  obj-$(CONFIG_REGULATOR_MT6380)	+= mt6380-regulator.o
  obj-$(CONFIG_REGULATOR_MT6397)	+= mt6397-regulator.o
  obj-$(CONFIG_REGULATOR_MTK_DVFSRC) += mtk-dvfsrc-regulator.o

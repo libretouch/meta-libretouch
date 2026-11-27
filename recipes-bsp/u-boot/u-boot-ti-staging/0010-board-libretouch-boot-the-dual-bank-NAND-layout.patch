@@ -1,7 +1,7 @@
-From b18fd4717add29749de2adcff6c56fc0cf54be84 Mon Sep 17 00:00:00 2001
+From df1efcb44d81f49d7e3ed346294640cf3eb55312 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:37:26 +0000
-Subject: [PATCH 10/11] board: libretouch: boot the dual-bank NAND layout
+Subject: [PATCH 10/13] board: libretouch: boot the dual-bank NAND layout
 
 These boards keep two copies of the kernel and the root filesystem in
 NAND, Ping and Pong, so that an update always writes the bank it is not
@@ -51,7 +51,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  create mode 100644 board/libretouch/am335x/cmd_slotselect.c
 
 diff --git a/board/libretouch/am335x/Makefile b/board/libretouch/am335x/Makefile
-index 216ad1e6211..c6106933183 100644
+index baeeae5ceb5..b6732863369 100644
 --- a/board/libretouch/am335x/Makefile
 +++ b/board/libretouch/am335x/Makefile
 @@ -14,5 +14,5 @@ obj-y	+= board.o bootinfo.o

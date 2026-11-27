@@ -1,4 +1,4 @@
-From 31a023829f11993a0c73de0459cbc037083801f2 Mon Sep 17 00:00:00 2001
+From 3bbea8547d3b9178ee7970616d71e062c3804296 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sat, 1 Aug 2026 10:05:07 +0000
 Subject: [PATCH] ARM: dts: ti: wire up lisa-scm USB roles, ethernet and audio
@@ -31,7 +31,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
  2 files changed, 237 insertions(+), 56 deletions(-)
 
 diff --git a/arch/arm/boot/dts/ti/omap/lisa-scm.dts b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
-index 284c663d0cb8..5f9c9192a3af 100644
+index 12d482ca3790..1f56de363325 100644
 --- a/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 +++ b/arch/arm/boot/dts/ti/omap/lisa-scm.dts
 @@ -6,8 +6,8 @@
@@ -45,7 +45,7 @@ index 284c663d0cb8..5f9c9192a3af 100644
   *
   * This is a bring-up tree.  It carries the parts of the board that are known
   * from the module family and from lisa's own configuration -- the USB port
-@@ -25,6 +25,34 @@
+@@ -25,6 +25,34 @@ / {
  	model = "Bose SoundTouch adapter (lisa_scm)";
  	compatible = "libretouch,scm", "libretouch,lisa_scm", "ti,am33xx";
  
@@ -80,7 +80,7 @@ index 284c663d0cb8..5f9c9192a3af 100644
  	pwm_white: pwm-white {
  		compatible = "ti,omap-dmtimer-pwm";
  		#pwm-cells = <3>;
-@@ -42,10 +70,10 @@
+@@ -42,10 +70,10 @@ pwm_amber: pwm-amber {
  	};
  
  	/*
@@ -95,7 +95,7 @@ index 284c663d0cb8..5f9c9192a3af 100644
  	 */
  	led-controller {
  		compatible = "pwm-leds";
-@@ -108,20 +136,120 @@ &am33xx_pinmux {
+@@ -108,20 +136,120 @@ timer6_pins: timer6-pins {
  			AM33XX_PADCONF(AM335X_PIN_MDIO, PIN_OUTPUT_PULLDOWN, MUX_MODE1) /* uledy */
  		>;
  	};
@@ -303,7 +303,7 @@ index 54ec02dba7da..f245cc96d72e 100644
   *
   * The two module families do not share pin offsets even for identically-named
   * signals: UART3 console, SPI0/1 and McASP route to different balls on the
-@@ -75,6 +78,13 @@ &am33xx_pinmux {
+@@ -75,6 +78,13 @@ AM33XX_PADCONF(AM335X_PIN_USB1_DRVVBUS, PIN_INPUT_PULLDOWN, MUX_MODE7)
  		>;
  	};
  
@@ -317,7 +317,7 @@ index 54ec02dba7da..f245cc96d72e 100644
  	/*
  	 * NAND's default-state pins (nandflash_pins_s0) turned out identical
  	 * to SM2's once SM2 also muxed GPMC_WPN, so that group now lives in
-@@ -185,6 +195,37 @@ &am33xx_pinmux {
+@@ -185,6 +195,37 @@ AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_INPUT_PULLDOWN, MUX_MODE7)
  		>;
  	};
  
@@ -355,7 +355,7 @@ index 54ec02dba7da..f245cc96d72e 100644
  	/*
  	 * McASP1 is a receive-only I2S slave on SCM: three pins, all inputs,
  	 * and no AHCLKR -- the far end supplies both the bit clock and the
-@@ -210,18 +251,37 @@ &am33xx_pinmux {
+@@ -210,18 +251,37 @@ AM33XX_PADCONF(AM335X_PIN_MII1_RXD0, PIN_INPUT_PULLDOWN, MUX_MODE7)
  };
  
  /*

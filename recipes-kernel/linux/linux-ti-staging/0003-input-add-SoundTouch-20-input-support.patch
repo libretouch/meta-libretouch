@@ -1,4 +1,4 @@
-From ca574d6a983916ef0805862f016f0bac70887e69 Mon Sep 17 00:00:00 2001
+From 6ea85075e1126a928dceb60debbd6f186a38f916 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:49 +0000
 Subject: [PATCH] input: add SoundTouch 20 input support
@@ -13,10 +13,10 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  create mode 100644 drivers/input/misc/libretouch-ir.c
 
 diff --git a/drivers/input/keyboard/matrix_keypad.c b/drivers/input/keyboard/matrix_keypad.c
-index 3c38bae576ed..45cd847f20d3 100644
+index e50a6fea9a60..92d1daa3ba12 100644
 --- a/drivers/input/keyboard/matrix_keypad.c
 +++ b/drivers/input/keyboard/matrix_keypad.c
-@@ -289,8 +289,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+@@ -314,8 +314,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
  	keypad->num_row_gpios = nrow;
  	keypad->num_col_gpios = ncol;
  
@@ -25,7 +25,7 @@ index 3c38bae576ed..45cd847f20d3 100644
  	/* initialize strobe lines as outputs, activated */
  	for (i = 0; i < keypad->num_col_gpios; i++) {
  		keypad->col_gpios[i] = devm_gpiod_get_index(&pdev->dev, "col",
-@@ -305,9 +303,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+@@ -330,9 +328,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
  
  		gpiod_set_consumer_name(keypad->col_gpios[i], "matrix_kbd_col");
  
@@ -35,7 +35,7 @@ index 3c38bae576ed..45cd847f20d3 100644
  		gpiod_direction_output(keypad->col_gpios[i], 1);
  	}
  
-@@ -324,8 +319,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
+@@ -349,8 +344,6 @@ static int matrix_keypad_init_gpio(struct platform_device *pdev,
  
  		gpiod_set_consumer_name(keypad->row_gpios[i], "matrix_kbd_row");
  
@@ -45,10 +45,10 @@ index 3c38bae576ed..45cd847f20d3 100644
  
  	return 0;
 diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
-index 6a852c76331b..9bad59ea79a0 100644
+index cc2558630797..8c1dd11632fd 100644
 --- a/drivers/input/misc/Kconfig
 +++ b/drivers/input/misc/Kconfig
-@@ -147,6 +147,19 @@ config INPUT_BMA150
+@@ -158,6 +158,19 @@ config INPUT_BMA150
  	  To compile this driver as a module, choose M here: the
  	  module will be called bma150.
  
@@ -69,11 +69,11 @@ index 6a852c76331b..9bad59ea79a0 100644
  	tristate "CS40L50 Haptic Driver support"
  	depends on MFD_CS40L50_CORE
 diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
-index 4f7f736831ba..700dc74302f7 100644
+index f5ebfa9d9983..6871676c3f1e 100644
 --- a/drivers/input/misc/Makefile
 +++ b/drivers/input/misc/Makefile
-@@ -24,6 +24,7 @@ obj-$(CONFIG_INPUT_ATLAS_BTNS)		+= atlas_btns.o
- obj-$(CONFIG_INPUT_ATMEL_CAPTOUCH)	+= atmel_captouch.o
+@@ -25,6 +25,7 @@ obj-$(CONFIG_INPUT_ATMEL_CAPTOUCH)	+= atmel_captouch.o
+ obj-$(CONFIG_INPUT_AW86927)		+= aw86927.o
  obj-$(CONFIG_INPUT_BBNSM_PWRKEY)	+= nxp-bbnsm-pwrkey.o
  obj-$(CONFIG_INPUT_BMA150)		+= bma150.o
 +obj-$(CONFIG_INPUT_LIBRETOUCH_IR)		+= libretouch-ir.o
@@ -82,7 +82,7 @@ index 4f7f736831ba..700dc74302f7 100644
  obj-$(CONFIG_INPUT_CMA3000_I2C)		+= cma3000_d0x_i2c.o
 diff --git a/drivers/input/misc/libretouch-ir.c b/drivers/input/misc/libretouch-ir.c
 new file mode 100644
-index 000000000000..28d84e42b250
+index 000000000000..90f1f1e7e64a
 --- /dev/null
 +++ b/drivers/input/misc/libretouch-ir.c
 @@ -0,0 +1,590 @@
@@ -190,7 +190,7 @@ index 000000000000..28d84e42b250
 +
 +static void libretouch_ir_frame_timeout(struct timer_list *t)
 +{
-+	struct libretouch_ir *ir = from_timer(ir, t, frame_timer);
++	struct libretouch_ir *ir = timer_container_of(ir, t, frame_timer);
 +
 +	libretouch_ir_release_key(ir);
 +	libretouch_ir_reset_match_state(ir);
@@ -358,7 +358,7 @@ index 000000000000..28d84e42b250
 +
 +static void libretouch_ir_uart_poll_timer(struct timer_list *t)
 +{
-+	struct libretouch_ir *ir = from_timer(ir, t, uart_poll_timer);
++	struct libretouch_ir *ir = timer_container_of(ir, t, uart_poll_timer);
 +
 +	libretouch_ir_drain_uart(ir);
 +	mod_timer(&ir->uart_poll_timer,
@@ -401,8 +401,8 @@ index 000000000000..28d84e42b250
 +{
 +	struct libretouch_ir *ir = dev_get_drvdata(dev);
 +
-+	del_timer_sync(&ir->frame_timer);
-+	del_timer_sync(&ir->uart_poll_timer);
++	timer_delete_sync(&ir->frame_timer);
++	timer_delete_sync(&ir->uart_poll_timer);
 +	libretouch_ir_release_key(ir);
 +	libretouch_ir_reset_match_state(ir);
 +
@@ -616,7 +616,7 @@ index 000000000000..28d84e42b250
 +	return 0;
 +
 +err_thread:
-+	del_timer_sync(&ir->uart_poll_timer);
++	timer_delete_sync(&ir->uart_poll_timer);
 +	kthread_stop(ir->decode_thread);
 +err_input:
 +	input_unregister_device(ir->input);
@@ -642,8 +642,8 @@ index 000000000000..28d84e42b250
 +
 +	device_init_wakeup(&pdev->dev, false);
 +	free_irq(ir->irq, ir);
-+	del_timer_sync(&ir->frame_timer);
-+	del_timer_sync(&ir->uart_poll_timer);
++	timer_delete_sync(&ir->frame_timer);
++	timer_delete_sync(&ir->uart_poll_timer);
 +	libretouch_ir_release_key(ir);
 +	up(&ir->irq_sem);
 +	kthread_stop(ir->decode_thread);

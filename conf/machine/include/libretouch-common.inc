@@ -28,7 +28,7 @@ KERNEL_IMAGETYPE = "uImage"
 # conf appends the ones it needs to LIBRETOUCH_KERNEL_FRAGMENTS, so the kernel
 # bbappend needs no knowledge of machines at all.
 #
-# Both variables are consumed by linux-ti-staging_6.12.bbappend.  They are not
+# Both variables are consumed by linux-ti-staging_6.18.bbappend.  They are not
 # KERNEL_DEFCONFIG/KERNEL_CONFIG_FRAGMENTS directly because those would also
 # apply to every other kernel recipe in the tree (meta-ti's 6.6 recipe, which
 # has no idea about our files, is parsed too and would fail).
@@ -138,11 +138,12 @@ MACHINE_FEATURES = "apm usbgadget usbhost vfat ext2 alsa"
 
 # oe-core's base.bbclass unconditionally backfills "pulseaudio" into
 # DISTRO_FEATURES unless it's listed here (see oe.utils.features_backfill()
-# and DISTRO_FEATURES_BACKFILL in bitbake.conf). Arago's distro conf doesn't
-# set this (unlike poky.conf), so pulseaudio silently ends up enabled and
+# and DISTRO_FEATURES_BACKFILL in bitbake.conf). Arago's distro conf opts out
+# of "ptest x11" only, so pulseaudio would silently end up enabled and
 # recipes like mpg123 prefer it over alsa, requiring a running pulseaudio
 # daemon we don't ship. We only want direct ALSA output on this device.
-DISTRO_FEATURES_BACKFILL_CONSIDERED:append = " pulseaudio"
+# An append, so it survives Arago's plain assignment of the same variable.
+DISTRO_FEATURES_OPTED_OUT:append = " pulseaudio"
 
 # === Image output formats ===
 # Which formats an image is built in follows the boot medium, so each machine

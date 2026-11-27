@@ -6,7 +6,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 
 SRC_URI = "file://software-update-installer.c"
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 # The executable runs in the userspace already on the device, before libretouch
 # is installed, so it must not depend on that userspace's dynamic loader or its

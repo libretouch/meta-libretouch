@@ -9,7 +9,7 @@ SRC_URI = " \
     file://libretouch-slot-finalize.service \
 "
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 inherit systemd
 
@@ -25,7 +25,7 @@ do_install() {
     install -d ${D}${sbindir} ${D}${systemd_system_unitdir}
     install -m 0755 libretouch-slot-finalize \
         ${D}${sbindir}/libretouch-slot-finalize
-    install -m 0644 ${WORKDIR}/libretouch-slot-finalize.service \
+    install -m 0644 ${UNPACKDIR}/libretouch-slot-finalize.service \
         ${D}${systemd_system_unitdir}/libretouch-slot-finalize.service
 }
 

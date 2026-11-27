@@ -21,27 +21,27 @@ SRC_URI = " \
     file://10-libretouch-controller.conf \
 "
 
-S = "${WORKDIR}"
+S = "${UNPACKDIR}"
 
 do_install() {
     # bluez5 ships input.conf and network.conf but no main.conf, so this file
     # collides with nothing and does not need a bbappend.
     install -d ${D}${sysconfdir}/bluetooth
-    install -m 0644 ${WORKDIR}/main.conf ${D}${sysconfdir}/bluetooth/main.conf
+    install -m 0644 ${UNPACKDIR}/main.conf ${D}${sysconfdir}/bluetooth/main.conf
 
     # Not a WirePlumber bbappend: /etc is the documented override location for
     # drop-ins, so this stays out of the way of the package's own /usr copies.
     install -d ${D}${sysconfdir}/wireplumber/wireplumber.conf.d
-    install -m 0644 ${WORKDIR}/50-libretouch-bluetooth.conf \
+    install -m 0644 ${UNPACKDIR}/50-libretouch-bluetooth.conf \
         ${D}${sysconfdir}/wireplumber/wireplumber.conf.d/50-libretouch-bluetooth.conf
 
     # Select one controller and gate BlueZ's experimental BAP/ISO interfaces
     # on the controller's actual CIS Peripheral feature bit.
     install -d ${D}${libexecdir}
-    install -m 0755 ${WORKDIR}/libretouch-bluetoothd \
+    install -m 0755 ${UNPACKDIR}/libretouch-bluetoothd \
         ${D}${libexecdir}/libretouch-bluetoothd
     install -d ${D}${systemd_system_unitdir}/bluetooth.service.d
-    install -m 0644 ${WORKDIR}/10-libretouch-controller.conf \
+    install -m 0644 ${UNPACKDIR}/10-libretouch-controller.conf \
         ${D}${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf
 }
 

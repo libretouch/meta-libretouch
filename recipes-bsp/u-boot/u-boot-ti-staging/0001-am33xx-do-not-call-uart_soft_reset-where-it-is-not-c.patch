@@ -1,7 +1,7 @@
-From ba17e89f66154adc8dfdc554a00c1d11ea40c009 Mon Sep 17 00:00:00 2001
+From 04f35fcac9707c32b6645379d32eecc9198d5ea0 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:35:31 +0000
-Subject: [PATCH 01/11] am33xx: do not call uart_soft_reset() where it is not
+Subject: [PATCH 01/13] am33xx: do not call uart_soft_reset() where it is not
  compiled
 
 uart_soft_reset() is static and lives inside the
