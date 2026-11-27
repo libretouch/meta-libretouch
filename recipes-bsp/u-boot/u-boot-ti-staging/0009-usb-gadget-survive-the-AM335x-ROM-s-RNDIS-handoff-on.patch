@@ -1,4 +1,4 @@
-From 4a25bb8f455624a26e1d67f14a95bbdf95bb83aa Mon Sep 17 00:00:00 2001
+From 1c6f9980230b3966c801f4a3e2d5658d8ae1757d Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:37:25 +0000
 Subject: [PATCH 09/13] usb: gadget: survive the AM335x ROM's RNDIS handoff on
@@ -27,6 +27,8 @@ Ctrl-C still aborts immediately.  cdc_connect_timeout is honoured as
 before on every other board.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/usb/gadget/ether.c        | 24 ++++++++++++++++++++++--
  drivers/usb/gadget/udc/udc-core.c | 13 +++++++++++++

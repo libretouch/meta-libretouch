@@ -1,9 +1,11 @@
-From e188b2c2154c172576f1699741b52589b299b123 Mon Sep 17 00:00:00 2001
+From 455566f1f0d968020f2369afb05399bcdcfbfdcf Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:42 +0000
 Subject: [PATCH] regulator: add ON Semiconductor NCP6922C PMIC driver
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  .../bindings/regulator/onnn,ncp6922c.yaml     | 119 ++++
  drivers/regulator/Kconfig                     |  12 +

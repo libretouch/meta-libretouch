@@ -15,6 +15,8 @@ on expiry -- there is nothing useful to do about it this early, and the
 console may well be the thing being brought up.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  arch/arm/mach-omap2/am33xx/clock.c | 16 ++++++++++++++++
  1 file changed, 16 insertions(+)

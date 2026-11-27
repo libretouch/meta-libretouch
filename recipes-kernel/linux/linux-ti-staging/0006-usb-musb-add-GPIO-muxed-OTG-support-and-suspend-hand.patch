@@ -1,9 +1,11 @@
-From 0194443a513ecd40a8ff98588deecf16543eb44f Mon Sep 17 00:00:00 2001
+From 8c8af9ffbde97c2329c19cd1548ba17dcb836ded Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:05 +0000
 Subject: [PATCH] usb: musb: add GPIO-muxed OTG support and suspend handling
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  .../devicetree/bindings/usb/am33xx-usb.txt    |  12 +
  drivers/usb/musb/musb_core.c                  |   3 +

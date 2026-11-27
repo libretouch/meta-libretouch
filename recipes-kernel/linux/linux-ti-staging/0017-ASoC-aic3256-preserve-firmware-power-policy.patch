@@ -1,4 +1,4 @@
-From 5acf572878187e8411e8b5381744c6e14ee36f8f Mon Sep 17 00:00:00 2001
+From 854c80c3b741eea2ba8ad692ee88c48f152f27a0 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 9 Aug 2026 22:30:00 +0000
 Subject: [PATCH] ASoC: aic3256: preserve firmware power policy
@@ -19,6 +19,8 @@ configuration as DAPM did previously.  Rhino skips that step and therefore
 retains the exact firmware-defined state.  Also stop replacing the firmware's
 board-specific output gains; Rhino intentionally uses 0x05 for LOL/LOR where
 Spotty uses 0x00.
+
+Upstream-Status: Pending
 ---
  sound/soc/codecs/libretouch-aic3256.c | 38 ++++++++++++++++++---------
  1 file changed, 26 insertions(+), 12 deletions(-)

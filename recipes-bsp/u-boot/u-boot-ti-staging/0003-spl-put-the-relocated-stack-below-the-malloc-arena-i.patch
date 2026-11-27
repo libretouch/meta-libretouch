@@ -17,6 +17,8 @@ out of.  Boards that do not use SPL_SYS_MALLOC_SIMPLE are unaffected:
 there ptr is still CONFIG_SPL_STACK_R_ADDR.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  common/spl/spl.c | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

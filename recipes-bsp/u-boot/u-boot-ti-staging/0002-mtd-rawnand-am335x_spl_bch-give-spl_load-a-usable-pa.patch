@@ -30,6 +30,8 @@ Fall back to CONFIG_SYS_NAND_PAGE_SIZE when writesize has not been
 filled in.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/mtd/nand/raw/am335x_spl_bch.c | 13 ++++++++++++-
  1 file changed, 12 insertions(+), 1 deletion(-)

@@ -1,4 +1,4 @@
-From af9360be98d3253b4baf5bf20fb43e48a8388b78 Mon Sep 17 00:00:00 2001
+From b0daa60132bab255aa8acd9b5a24d9ea3b98b708 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:36:52 +0000
 Subject: [PATCH 08/13] board: libretouch: add the Bose SoundTouch AM335x
@@ -80,12 +80,14 @@ gadget up without a PHY, which is what the recovery path uses.  MLO is
 and BSS.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  arch/arm/dts/Makefile                      |   1 +
  arch/arm/dts/am335x-libretouch-u-boot.dtsi |  57 ++++
  arch/arm/dts/am335x-libretouch.dts         | 326 ++++++++++++++++++++
  arch/arm/mach-omap2/Kconfig                |   1 +
- arch/arm/mach-omap2/am33xx/Kconfig         |  26 ++
+ arch/arm/mach-omap2/am33xx/Kconfig         |  27 ++
  arch/arm/mach-omap2/am33xx/clock_am33xx.c  |  34 ++-
  board/libretouch/am335x/Kconfig            |  15 +
  board/libretouch/am335x/MAINTAINERS        |  10 +
@@ -96,7 +98,7 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
  board/libretouch/am335x/libretouch.c       | 330 +++++++++++++++++++++
  board/libretouch/am335x/libretouch.h       |  85 ++++++
  board/libretouch/am335x/mux.c              | 128 ++++++++
- configs/am335x_libretouch_defconfig        | 186 ++++++++++++
+ configs/am335x_libretouch_defconfig        | 185 ++++++++++++
  include/configs/am335x_libretouch.h        | 167 +++++++++++
  include/configs/libretouch.h               |  70 +++++
  18 files changed, 1962 insertions(+), 3 deletions(-)
@@ -535,15 +537,16 @@ index c07dd68e6ce..6d8d4c32efc 100644
  source "board/phytec/phycore_am335x_r2/Kconfig"
  
 diff --git a/arch/arm/mach-omap2/am33xx/Kconfig b/arch/arm/mach-omap2/am33xx/Kconfig
-index dff4f1cf202..3333c302dc2 100644
+index dff4f1cf202..eaebe0b27e2 100644
 --- a/arch/arm/mach-omap2/am33xx/Kconfig
 +++ b/arch/arm/mach-omap2/am33xx/Kconfig
-@@ -7,6 +7,32 @@ config AM33XX_CHILISOM
+@@ -7,6 +7,33 @@ config AM33XX_CHILISOM
  choice
  	prompt "AM33xx board select"
  
 +config TARGET_AM335X_LIBRETOUCH
 +	bool "Support the Bose SoundTouch (LibreTouch) AM335x boards"
++	select ARCH_MISC_INIT
 +	select BOARD_LATE_INIT
 +	select DM
 +	select DM_GPIO
@@ -1810,10 +1813,10 @@ index 00000000000..e05660be325
 +}
 diff --git a/configs/am335x_libretouch_defconfig b/configs/am335x_libretouch_defconfig
 new file mode 100644
-index 00000000000..c630ccec539
+index 00000000000..ac306dff079
 --- /dev/null
 +++ b/configs/am335x_libretouch_defconfig
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,185 @@
 +CONFIG_ARM=y
 +CONFIG_ARCH_CPU_INIT=y
 +CONFIG_ARCH_OMAP2PLUS=y
@@ -1850,7 +1853,6 @@ index 00000000000..c630ccec539
 +CONFIG_BOOTCOMMAND="run libretouch_boot"
 +CONFIG_LOGLEVEL=3
 +CONFIG_SYS_CONSOLE_INFO_QUIET=y
-+CONFIG_ARCH_MISC_INIT=y
 +CONFIG_SPL_SYS_MALLOC=y
 +CONFIG_SPL_SYS_MALLOC_SIZE=0x800000
 +# CONFIG_SPL_FS_EXT4 is not set
@@ -1896,7 +1898,7 @@ index 00000000000..c630ccec539
 +CONFIG_SYS_CONFIG_NAME="am335x_libretouch"
 +CONFIG_CONS_INDEX=4
 +CONFIG_ENV_OVERWRITE=y
-+CONFIG_SYS_RELOC_GD_ENV_ADDR=y
++CONFIG_ENV_RELOC_GD_ENV_ADDR=y
 +CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG=y
 +CONFIG_SPL_ENV_IS_NOWHERE=y
 +CONFIG_VERSION_VARIABLE=y

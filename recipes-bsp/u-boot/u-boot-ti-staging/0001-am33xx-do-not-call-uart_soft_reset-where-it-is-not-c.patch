@@ -29,6 +29,8 @@ Only a defconfig that sets CONFIG_DEBUG_UART_BOARD_INIT on this SoC hits
 this, which is why no upstream board does.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  arch/arm/mach-omap2/am33xx/board.c | 11 +++++++++++
  1 file changed, 11 insertions(+)

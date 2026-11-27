@@ -1,4 +1,4 @@
-From 28d192cde0c71cbd997ffc4ae342f4895cc2b266 Mon Sep 17 00:00:00 2001
+From 0de20fad7e2eedd0f8822f39d116c609ab8cf8f5 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 12 Aug 2026 10:00:00 +0000
 Subject: [PATCH] ASoC: aic3256: publish the playback volume dB scale
@@ -26,6 +26,8 @@ the end-to-end error drops from 16 dB to 0.23 dB.
 
 Index 0 is declared mute rather than a small gain, which is what the table
 holds there.
+
+Upstream-Status: Pending
 ---
  sound/soc/codecs/libretouch-aic3256.c | 33 ++++++++++++++++++++++++++-
  1 file changed, 32 insertions(+), 1 deletion(-)

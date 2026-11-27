@@ -32,6 +32,8 @@ ti_musb_host_probe() and its driver are also put behind
 CONFIG_USB_MUSB_HOST, so a gadget-only build does not carry them.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/usb/musb-new/musb_dsps.c   | 15 +++++++++++++++
  drivers/usb/musb-new/musb_gadget.c |  2 ++

@@ -1,4 +1,4 @@
-From c175759f0fe0614d88029c5b52112877e48693f6 Mon Sep 17 00:00:00 2001
+From 6de6c2c3ea5bf10c730a9ea816988e434d53a43a Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 19:30:00 +0000
 Subject: [PATCH] ARM: dts: ti: stop claiming GPMC_WPN for NAND on SM2
@@ -28,13 +28,15 @@ child regardless of the mux, and U-Boot already found that driving gpio0_31
 on spotty_sm2 protects nothing (see libretouch_nand_write_protect()).
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  .../boot/dts/ti/omap/libretouch-common.dtsi   | 13 +++++-
  arch/arm/boot/dts/ti/omap/scm-common.dtsi     | 41 +++++++++++++++----
  2 files changed, 46 insertions(+), 8 deletions(-)
 
 diff --git a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
-index 8dc24075fd82..6a8de3e84e10 100644
+index 7c0471532703..bd869deeb0e1 100644
 --- a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
 +++ b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
 @@ -90,6 +90,18 @@ &am33xx_pinmux {

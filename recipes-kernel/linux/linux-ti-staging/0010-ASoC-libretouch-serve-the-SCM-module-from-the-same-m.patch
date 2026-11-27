@@ -1,4 +1,4 @@
-From 98b9da6d06fbe81702ebf16147b327fcea2f7b84 Mon Sep 17 00:00:00 2001
+From e4ec35af3d4db0d89df905f3f07f20528b538bb7 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 22:53:04 +0000
 Subject: [PATCH] ASoC: libretouch: serve the SCM module from the same machine
@@ -49,6 +49,8 @@ clocks, which is what makes McASP1 a slave receiver.
 Compile-tested for sm2-usb; not yet exercised on SCM hardware.
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
 ---
  arch/arm/boot/dts/ti/omap/lisa-scm.dts        |  10 +-
  arch/arm/boot/dts/ti/omap/scm-common.dtsi     |  33 +-

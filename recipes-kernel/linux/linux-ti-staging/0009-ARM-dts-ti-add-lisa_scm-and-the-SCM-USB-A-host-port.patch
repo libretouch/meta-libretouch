@@ -1,4 +1,4 @@
-From 389aafe362be52cfae474d1ee23f999cda0f3581 Mon Sep 17 00:00:00 2001
+From 18fc079fc77e6a467c87dbdfdec906a02681b102 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 21:28:25 +0000
 Subject: [PATCH] ARM: dts: ti: add lisa_scm and the SCM USB-A host port
@@ -18,6 +18,8 @@ runs its service port as a gadget, unlike the other SCM products, which run it
 as OTG through an external mux.
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
 ---
  arch/arm/boot/dts/ti/omap/Makefile        |   1 +
  arch/arm/boot/dts/ti/omap/lisa-scm.dts    | 296 ++++++++++++++++++++++

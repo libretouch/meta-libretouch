@@ -1,9 +1,11 @@
-From 9d8fad3f4a93a70ac236a3e2cfe4aa407101a918 Mon Sep 17 00:00:00 2001
+From 7cf0f30bf4aadd2efef9d97093fccabd918251fb Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:21 +0000
 Subject: [PATCH] ASoC: add SoundTouch 20 SM2 audio support
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  sound/soc/codecs/Kconfig              |    9 +
  sound/soc/codecs/Makefile             |    2 +

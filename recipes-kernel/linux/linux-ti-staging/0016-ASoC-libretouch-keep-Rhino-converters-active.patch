@@ -1,4 +1,4 @@
-From 491bd2f21af5a9582c268fd95750100e70061c1e Mon Sep 17 00:00:00 2001
+From 18a310b8143ae7be883cb1cf9f8a45166bea78e1 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 9 Aug 2026 22:10:00 +0000
 Subject: [PATCH] ASoC: libretouch: keep Rhino converters active
@@ -22,6 +22,8 @@ the permanently-running McASP clocks are available.  Stream triggers leave it
 alone thereafter.  Spotty and SCM keep their existing per-stream behavior.
 
 Cancel both delayed works during remove while here.
+
+Upstream-Status: Pending
 ---
  arch/arm/boot/dts/ti/omap/rhino-sm2.dts |  5 +++++
  sound/soc/ti/libretouch.c               | 28 +++++++++++++++++++------

@@ -1,9 +1,11 @@
-From 9017b5539cd6d611c20a3ff5bcf7f897034355c6 Mon Sep 17 00:00:00 2001
+From c546fb3327f7403478afe728d617001fd5eabb9d Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:22:13 +0000
 Subject: [PATCH] ARM: ti: add SM2 suspend support
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/bus/ti-sysc.c          | 19 +++++++++++++
  drivers/pwm/pwm-omap-dmtimer.c | 51 ++++++++++++++++++++++++++++++++++

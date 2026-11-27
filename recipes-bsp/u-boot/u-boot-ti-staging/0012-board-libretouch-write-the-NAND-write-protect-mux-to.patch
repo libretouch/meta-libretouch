@@ -1,4 +1,4 @@
-From 2a43f3cf6120ceb6fce06e03538f58f19440309a Mon Sep 17 00:00:00 2001
+From d059473a2bdd27b47f4bdec16c38c73801f0e913 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 22:40:00 +0000
 Subject: [PATCH 12/13] board: libretouch: write the NAND write-protect mux to
@@ -23,6 +23,8 @@ WiLink's out-of-band interrupt on SM2, which is why it never followed the
 GPIO and why "nand erase" completed regardless.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  board/libretouch/am335x/board.c | 16 +++++++---------
  1 file changed, 7 insertions(+), 9 deletions(-)

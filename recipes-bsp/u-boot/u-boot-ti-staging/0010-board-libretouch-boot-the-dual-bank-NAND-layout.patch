@@ -1,4 +1,4 @@
-From df1efcb44d81f49d7e3ed346294640cf3eb55312 Mon Sep 17 00:00:00 2001
+From 30e626a8924e30519a7d1d6467e83911c63fe96c Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Wed, 5 Aug 2026 14:37:26 +0000
 Subject: [PATCH 10/13] board: libretouch: boot the dual-bank NAND layout
@@ -41,6 +41,8 @@ Verified against a kernel in the Ping bank:
     fixsig: Linxt -> Linux
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  board/libretouch/am335x/Makefile         |   2 +-
  board/libretouch/am335x/cmd_fixsig.c     |  80 +++++++++++++++

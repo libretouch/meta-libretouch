@@ -1,4 +1,4 @@
-From 95df51576d3fb2989827cf717bb1044eebcece51 Mon Sep 17 00:00:00 2001
+From 0018889f250ef72e94066df465ae65219bec50b7 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 7 Aug 2026 22:50:00 +0000
 Subject: [PATCH] ASoC: ti: davinci-mcasp: quieten the LibreTouch diagnostics
@@ -17,6 +17,8 @@ PPM", which fires only when the rate really cannot be hit and is worth
 seeing.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  sound/soc/ti/davinci-mcasp.c | 12 ++++++------
  1 file changed, 6 insertions(+), 6 deletions(-)

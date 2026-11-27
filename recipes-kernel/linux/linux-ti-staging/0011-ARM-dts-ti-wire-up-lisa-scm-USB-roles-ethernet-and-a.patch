@@ -1,4 +1,4 @@
-From 3bbea8547d3b9178ee7970616d71e062c3804296 Mon Sep 17 00:00:00 2001
+From 44c58cde05795a09a64e9a8478d8e905d0145b63 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sat, 1 Aug 2026 10:05:07 +0000
 Subject: [PATCH] ARM: dts: ti: wire up lisa-scm USB roles, ethernet and audio
@@ -25,6 +25,8 @@ now (lisa_scm_normal.cfg, shipped by meta-libretouch's
 libretouch-firmware).
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
 ---
  arch/arm/boot/dts/ti/omap/lisa-scm.dts    | 197 +++++++++++++++++-----
  arch/arm/boot/dts/ti/omap/scm-common.dtsi |  96 +++++++++--

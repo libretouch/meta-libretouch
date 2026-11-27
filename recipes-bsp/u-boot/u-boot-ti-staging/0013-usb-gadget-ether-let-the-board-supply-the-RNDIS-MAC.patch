@@ -1,4 +1,4 @@
-From 15e9c042b0250d8bcbc95e2456da4532712a133b Mon Sep 17 00:00:00 2001
+From 25e56deb717b03d53f812dc363dce7f2b593c7b3 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Sun, 9 Aug 2026 08:30:00 +0000
 Subject: [PATCH 13/13] usb: gadget: ether: let the board supply the RNDIS MAC
@@ -46,6 +46,8 @@ the link, where it is what the development host's existing network
 configuration matches on.
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
 ---
  board/libretouch/am335x/board.c     | 48 ++++++++++-------------------
  configs/am335x_libretouch_defconfig |  1 -
@@ -131,13 +133,13 @@ index 41f408f42e5..cacff9a614e 100644
  	 * Publish the SoundTouch board's identity -- module strap plus the
  	 * manufacturing-data record in NAND -- so the boot commands can name
 diff --git a/configs/am335x_libretouch_defconfig b/configs/am335x_libretouch_defconfig
-index 282b5888d68..c630ccec539 100644
+index d3d04dc0ef3..ac306dff079 100644
 --- a/configs/am335x_libretouch_defconfig
 +++ b/configs/am335x_libretouch_defconfig
-@@ -35,7 +35,6 @@ CONFIG_BOOTCOMMAND="run libretouch_boot"
+@@ -34,7 +34,6 @@ CONFIG_DISTRO_DEFAULTS=y
+ CONFIG_BOOTCOMMAND="run libretouch_boot"
  CONFIG_LOGLEVEL=3
  CONFIG_SYS_CONSOLE_INFO_QUIET=y
- CONFIG_ARCH_MISC_INIT=y
 -CONFIG_SPL_BOARD_INIT=y
  CONFIG_SPL_SYS_MALLOC=y
  CONFIG_SPL_SYS_MALLOC_SIZE=0x800000

@@ -1,4 +1,4 @@
-From 9462c85a571a20cac17a8c58a5b3e5561ba28ce4 Mon Sep 17 00:00:00 2001
+From 4b5d3524b7f5a934c318f053ab65193c972fe94f Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Mon, 10 Aug 2026 00:25:00 +0000
 Subject: [PATCH] ASoC: aic3256: commit adaptive volume buffers
@@ -19,6 +19,8 @@ trigger so it runs once frames are flowing and before the machine driver's
 150 ms unmute delay expires.  Volume changes made during active playback
 commit synchronously.  The codec trigger itself remains free of sleeping SPI
 access.
+
+Upstream-Status: Pending
 ---
  sound/soc/codecs/libretouch-aic3256.c | 67 +++++++++++++++++++++++++--
  1 file changed, 64 insertions(+), 3 deletions(-)

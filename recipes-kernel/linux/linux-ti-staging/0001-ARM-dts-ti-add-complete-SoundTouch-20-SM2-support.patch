@@ -1,18 +1,20 @@
-From cfee0f269f6e46c004d855194b98efb98aea4d5b Mon Sep 17 00:00:00 2001
+From 58e724b9f4070ad4bc05d679eaa510e8ae9aaea5 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:34 +0000
 Subject: [PATCH] ARM: dts: ti: add complete SoundTouch 20 SM2 support
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  arch/arm/boot/dts/ti/omap/Makefile            |   5 +-
  arch/arm/boot/dts/ti/omap/common-scm.dts      |  41 ++
  arch/arm/boot/dts/ti/omap/common-sm2.dts      |  39 ++
- .../boot/dts/ti/omap/libretouch-common.dtsi   | 253 +++++++
+ .../boot/dts/ti/omap/libretouch-common.dtsi   | 259 +++++++
  arch/arm/boot/dts/ti/omap/scm-common.dtsi     | 323 +++++++++
  arch/arm/boot/dts/ti/omap/sm2-common.dtsi     | 290 ++++++++
  arch/arm/boot/dts/ti/omap/spotty-sm2.dts      | 636 ++++++++++++++++++
- 7 files changed, 1586 insertions(+), 1 deletion(-)
+ 7 files changed, 1592 insertions(+), 1 deletion(-)
  create mode 100644 arch/arm/boot/dts/ti/omap/common-scm.dts
  create mode 100644 arch/arm/boot/dts/ti/omap/common-sm2.dts
  create mode 100644 arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
@@ -130,10 +132,10 @@ index 000000000000..320427e48aeb
 +};
 diff --git a/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
 new file mode 100644
-index 000000000000..8dc24075fd82
+index 000000000000..7c0471532703
 --- /dev/null
 +++ b/arch/arm/boot/dts/ti/omap/libretouch-common.dtsi
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,259 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * Hardware shared by every Bose SoundTouch 20 board, SM2 or SCM module alike: the
@@ -249,6 +251,12 @@ index 000000000000..8dc24075fd82
 +};
 +
 +&uart3 {
++	/*
++	 * omap-serial only matches "ti,omap3-uart", which am33xx-l4.dtsi no
++	 * longer lists (it carries "ti,am3352-uart" alone, for 8250_omap).
++	 * Restored here so the console stays ttyO3; see the chosen node.
++	 */
++	compatible = "ti,am3352-uart", "ti,omap3-uart";
 +	pinctrl-names = "default", "sleep";
 +	pinctrl-0 = <&uart3_pins>;
 +	pinctrl-1 = <&uart3_pins_sleep>;

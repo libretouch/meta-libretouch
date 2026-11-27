@@ -17,6 +17,8 @@ the ADC clock is divided down to the 3 MHz the block wants from whatever
 the parent clock reports.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/adc/Kconfig         |  11 ++
  drivers/adc/Makefile        |   1 +

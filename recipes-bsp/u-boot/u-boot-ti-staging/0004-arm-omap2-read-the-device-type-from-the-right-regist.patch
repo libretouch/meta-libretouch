@@ -14,6 +14,8 @@ only caller on this SoC is am33xx/sys_info.c, which prints the security
 type in the "CPU  : AM335X-GP rev 2.1" banner line.
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  arch/arm/mach-omap2/sysinfo-common.c | 4 ++++
  1 file changed, 4 insertions(+)

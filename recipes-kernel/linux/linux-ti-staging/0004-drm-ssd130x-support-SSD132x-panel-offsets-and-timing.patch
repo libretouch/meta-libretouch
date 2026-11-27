@@ -1,9 +1,11 @@
-From 5ddc3b233cab5ac934af23d6cf0190cfedfe5ff7 Mon Sep 17 00:00:00 2001
+From 65598f8d9599cced71ef87bac59f1950ca571a46 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:56 +0000
 Subject: [PATCH] drm/ssd130x: support SSD132x panel offsets and timing
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/gpu/drm/solomon/ssd130x.c | 69 +++++++++++++++++++++++++------
  1 file changed, 56 insertions(+), 13 deletions(-)

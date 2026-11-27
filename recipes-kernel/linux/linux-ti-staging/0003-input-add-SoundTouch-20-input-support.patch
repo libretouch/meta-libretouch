@@ -1,9 +1,11 @@
-From 6ea85075e1126a928dceb60debbd6f186a38f916 Mon Sep 17 00:00:00 2001
+From 57f0c6cf09d8640e2515247431286866bd7017c6 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Thu, 30 Jul 2026 22:21:49 +0000
 Subject: [PATCH] input: add SoundTouch 20 input support
 
 Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+
+Upstream-Status: Pending
 ---
  drivers/input/keyboard/matrix_keypad.c |   7 -
  drivers/input/misc/Kconfig             |  13 +

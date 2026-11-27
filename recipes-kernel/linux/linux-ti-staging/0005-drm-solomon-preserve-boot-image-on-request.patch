@@ -1,8 +1,9 @@
-From a78497307a3a27ca000dbc45ee75df73bf4f551e Mon Sep 17 00:00:00 2001
+From 3ed4e3b026c89a73ce02b93c56ba21222cd9eca4 Mon Sep 17 00:00:00 2001
 From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 06:49:25 +0000
 Subject: [PATCH] drm/solomon: preserve boot image on request
 
+Upstream-Status: Pending
 ---
  .../devicetree/bindings/display/solomon,ssd-common.yaml     | 6 ++++++
  arch/arm/boot/dts/ti/omap/spotty-sm2.dts                    | 3 +++
