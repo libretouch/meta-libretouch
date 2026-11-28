@@ -80,6 +80,17 @@ mask_unused_systemd_mounts () {
 	ln -sf /dev/null ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/sys-fs-fuse-connections.mount
 }
 
+# systemd-network-generator turns ip= on the kernel command line into networkd
+# configuration.  Nothing here is configured that way: the network boot passes
+# no ip= at all, and the stock bootloader passes an empty "ip=" on a NAND boot,
+# which the generator rejects -- failing the unit and leaving the system
+# "degraded" on every boot.
+ROOTFS_POSTPROCESS_COMMAND += "mask_network_generator; "
+mask_network_generator () {
+	install -d ${IMAGE_ROOTFS}${sysconfdir}/systemd/system
+	ln -sf /dev/null ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/systemd-network-generator.service
+}
+
 # The ramoops region in the device tree keeps the console log and any oops
 # across a reset, but pstore is a filesystem and nothing here mounts it --
 # systemd ships no sys-fs-pstore.mount.  The kernel creates the mount point
