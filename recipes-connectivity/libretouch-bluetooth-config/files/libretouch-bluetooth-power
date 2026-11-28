@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Power the controller libretouch-bluetoothd selected, and power off any other.
+#
+# main.conf sets AutoEnable = false, so bluetoothd leaves every adapter as it
+# finds it; this is what turns the selected one on.  It goes through
+# bluetoothd's own Adapter1.Powered property rather than a raw HCI ioctl, so it
+# runs after bluetoothd (ExecStartPost) instead of before it.  bluetoothd owns
+# its bus name before it has registered every adapter, so each one is retried
+# for up to ten seconds, in steps short enough not to hold the boot back.
+
+set -u
+
+selected=$(cat /run/libretouch-bluetooth/adapter-path 2>/dev/null) || exit 0
+status=0
+
+for controller_path in /sys/class/bluetooth/hci*; do
+    [ -d "$controller_path" ] || continue
+    adapter=/org/bluez/${controller_path##*/}
+    if [ "$adapter" = "$selected" ]; then
+        powered=true
+    else
+        powered=false
+    fi
+
+    tries=50
+    until busctl set-property org.bluez "$adapter" org.bluez.Adapter1 \
+            Powered b "$powered" 2>/dev/null; do
+        tries=$((tries - 1))
+        if [ "$tries" -eq 0 ]; then
+            echo "libretouch: cannot set Powered=$powered on $adapter" >&2
+            [ "$powered" = true ] && status=1
+            break
+        fi
+        sleep 0.2
+    done
+done
+
+exit "$status"

@@ -39,17 +39,11 @@ if [ -z "$selected" ]; then
     done
 fi
 
+# libretouch-bluetooth-power reads the selection back once bluetoothd is on the
+# bus, and powers that controller -- and only that one.
 mkdir -p "$runtime_dir"
+rm -f "$runtime_dir/adapter-path"
 if [ -n "$selected" ]; then
-    for controller_path in /sys/class/bluetooth/hci*; do
-        [ -d "$controller_path" ] || continue
-        controller=${controller_path##*/}
-        if [ "$controller" = "$selected" ]; then
-            hciconfig "$controller" up
-        else
-            hciconfig "$controller" down || true
-        fi
-    done
     printf '/org/bluez/%s\n' "$selected" > "$runtime_dir/adapter-path"
 fi
 

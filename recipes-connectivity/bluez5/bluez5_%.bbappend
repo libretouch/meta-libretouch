@@ -6,3 +6,9 @@
 # libicudata/libicuuc/libicui18n -- more than a third of the NAND root
 # filesystem, enough that it no longer fits its partition.
 PACKAGECONFIG:remove = "obex-profiles"
+
+# No deprecated tools either: hcitool, hciconfig, hcidump, hciattach, sdptool,
+# rfcomm, ciptool and gatttool, all superseded by bluetoothctl, btmgmt and
+# btmon.  The onboard radio is attached by the kernel (serdev), not hciattach,
+# and libretouch-bluetooth-power powers the controller through bluetoothd.
+PACKAGECONFIG:remove = "deprecated"

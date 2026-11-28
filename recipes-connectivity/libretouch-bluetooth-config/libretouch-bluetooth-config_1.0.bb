@@ -18,6 +18,7 @@ SRC_URI = " \
     file://main.conf \
     file://50-libretouch-bluetooth.conf \
     file://libretouch-bluetoothd \
+    file://libretouch-bluetooth-power \
     file://10-libretouch-controller.conf \
 "
 
@@ -40,6 +41,8 @@ do_install() {
     install -d ${D}${libexecdir}
     install -m 0755 ${UNPACKDIR}/libretouch-bluetoothd \
         ${D}${libexecdir}/libretouch-bluetoothd
+    install -m 0755 ${UNPACKDIR}/libretouch-bluetooth-power \
+        ${D}${libexecdir}/libretouch-bluetooth-power
     install -d ${D}${systemd_system_unitdir}/bluetooth.service.d
     install -m 0644 ${UNPACKDIR}/10-libretouch-controller.conf \
         ${D}${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf
@@ -49,6 +52,7 @@ FILES:${PN} = " \
     ${sysconfdir}/bluetooth/main.conf \
     ${sysconfdir}/wireplumber/wireplumber.conf.d/50-libretouch-bluetooth.conf \
     ${libexecdir}/libretouch-bluetoothd \
+    ${libexecdir}/libretouch-bluetooth-power \
     ${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf \
 "
 
@@ -58,6 +62,7 @@ CONFFILES:${PN} = " \
 "
 
 # WirePlumber reads the drop-in; without it installed the file is inert.
-RDEPENDS:${PN} += "bluez5 wireplumber"
+# busctl, for libretouch-bluetooth-power.
+RDEPENDS:${PN} += "bluez5 wireplumber systemd"
 
 COMPATIBLE_MACHINE = "^libretouch-"
