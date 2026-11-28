@@ -1,0 +1,52 @@
+Subject: [PATCH] core: only open nfnetlink when a unit has NFTSet= entries
+
+unit_modify_nft_set() and unit_modify_user_nft_set() open the
+NETLINK_NETFILTER socket before looking at the unit's NFTSet= list, and
+a failed open is not remembered.  On a kernel without nfnetlink every
+call therefore makes the kernel run modprobe for net-pf-16-proto-12, and
+PID 1 waits for it.  Both run for every unit with a cgroup, so on a
+single-core AM335x board PID 1 spent about 10 seconds of boot blocked in
+310 failing module requests.
+
+Return early when the unit has no NFT sets; nothing changes for units
+that do.
+
+Upstream-Status: Pending
+---
+--- a/src/core/cgroup.c
++++ b/src/core/cgroup.c
+@@ -1332,14 +1332,19 @@
+         if (!crt || crt->cgroup_id == 0)
+                 return;
+ 
++        CGroupContext *c = ASSERT_PTR(unit_get_cgroup_context(u));
++
++        /* Nothing to do without NFTSet=. Opening the socket regardless makes the kernel try to
++         * load nfnetlink on every unit start when it is not available. */
++        if (c->nft_set_context.n_sets == 0)
++                return;
++
+         if (!u->manager->nfnl) {
+                 r = sd_nfnl_socket_open(&u->manager->nfnl);
+                 if (r < 0)
+                         return;
+         }
+ 
+-        CGroupContext *c = ASSERT_PTR(unit_get_cgroup_context(u));
+-
+         FOREACH_ARRAY(nft_set, c->nft_set_context.sets, c->nft_set_context.n_sets) {
+                 if (nft_set->source != NFT_SET_SOURCE_CGROUP)
+                         continue;
+--- a/src/core/unit.c
++++ b/src/core/unit.c
+@@ -5297,6 +5297,10 @@
+         if (!c)
+                 return;
+ 
++        /* See unit_modify_nft_set(): only open the socket when there is a set to update. */
++        if (c->nft_set_context.n_sets == 0)
++                return;
++
+         if (!u->manager->nfnl) {
+                 r = sd_nfnl_socket_open(&u->manager->nfnl);
+                 if (r < 0)
