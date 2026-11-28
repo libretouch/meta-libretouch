@@ -62,6 +62,17 @@ BAD_RECOMMENDATIONS += " \
     shared-mime-info \
     systemd-mime \
 "
+
+# glibc recommends ldconfig as well as systemd; see the systemd bbappend for
+# why the image does without it.
+BAD_RECOMMENDATIONS += "ldconfig"
+
+# The NAND image never installs a package after it is built.  FORCE_RO_REMOVE
+# takes out what a read-only image removes anyway -- shadow, base-passwd,
+# update-rc.d and update-alternatives -- without making the rootfs read-only.
+# passwd falls back to busybox, so the root password can still be set as
+# docs/install-flash.md describes; login and su stay with shadow-base.
+FORCE_RO_REMOVE:libretouch-nand = "1"
 BAD_RECOMMENDATIONS += "${@oe.utils.conditional("INIT_MANAGER", "sysvinit", "", "busybox-syslog", d)}"
 
 inherit core-image

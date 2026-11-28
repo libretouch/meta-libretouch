@@ -67,3 +67,11 @@ do_deploy:append() {
 		fi
 	done
 }
+
+# No kernel image in the root filesystem.  kernel-base RRECOMMENDS it, so every
+# image that carries modules would otherwise get /boot/uImage too -- 3.4 MB of
+# XZ that does not compress any further, and that no boot path reads: NAND
+# boots the kernel from its own MTD partition, the network boot over TFTP and
+# the USB boot from the FAT partition.  The device trees under /boot, which the
+# stock bootloader does read on a NAND boot, are kernel-devicetree's and stay.
+RRECOMMENDS:${KERNEL_PACKAGE_NAME}-base = ""

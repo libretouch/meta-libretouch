@@ -22,9 +22,24 @@ do_install:append() {
 	# -- 13 forks at coldplug, on raw NAND that never carries one.
 	rm $rules/75-probe_mtd.rules $rules/../mtd_probe
 
+	# pam_systemd_loadkey hands a LUKS passphrase from the kernel keyring to
+	# a desktop login (gdm unlocking the GNOME keyring).  No PAM stack here
+	# names it, and it statically carries enough of systemd to weigh 726 KB.
+	rm ${D}${base_libdir}/security/pam_systemd_loadkey.so
+
 	install -d ${D}${systemd_system_unitdir}/systemd-udev-trigger.service.d
 	install -m 0644 ${UNPACKDIR}/libretouch-coldplug.conf \
 		${D}${systemd_system_unitdir}/systemd-udev-trigger.service.d/
 }
 
 FILES:udev += "${systemd_system_unitdir}/systemd-udev-trigger.service.d"
+
+# vconsole: the keymap and font of the virtual terminals, and kbd with its
+# keymaps and console fonts (1.5 MB) to set them.  The kernel has no VT
+# support, so there is nothing to configure.
+#
+# ldconfig: ldconfig.service rebuilds /etc/ld.so.cache when /usr is newer than
+# /etc, and the ldconfig binary (500 KB) comes with it.  The image ships a
+# cache built at rootfs time, and glibc searches /usr/lib for anything missing
+# from it.
+PACKAGECONFIG:remove = "vconsole ldconfig"
