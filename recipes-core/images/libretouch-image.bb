@@ -52,9 +52,15 @@ BAD_RECOMMENDATIONS += " \
 # in, and it hard-depends on libstdc++6 and libxml2 -- so refusing the one
 # recommendation drops 5.2 MB.  It is the freedesktop MIME database behind
 # GIO's content-type guessing; no BlueZ code path needs it.
+#
+# systemd-mime is a newer way back in: it is just the MIME definitions for
+# systemd's own file types (journal files and the like), which systemd
+# RRECOMMENDS and which hard-depend on shared-mime-info-data -- 6.6 MB in all
+# for desktop file managers this device does not have.
 BAD_RECOMMENDATIONS += " \
     udev-hwdb \
     shared-mime-info \
+    systemd-mime \
 "
 BAD_RECOMMENDATIONS += "${@oe.utils.conditional("INIT_MANAGER", "sysvinit", "", "busybox-syslog", d)}"
 
