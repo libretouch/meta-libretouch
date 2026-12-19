@@ -15,9 +15,10 @@ volume_curve_db = [
     [1.00, 0.0],
 ]
 
-# Headroom for the whole output chain: 8 dB of pre-attenuation for streamed
-# and Bluetooth sources and 2 dB of channel calibration.
-volume_trim_db = -10.0
+# Calibration of the whole output chain, set by listening: a normal listening
+# level with a phone streaming at full level lands at about 30%, the default
+# start volume.
+volume_trim_db = -14.0
 
 [volume]
 # Start at a moderate level, and never come back from a restart at more than
