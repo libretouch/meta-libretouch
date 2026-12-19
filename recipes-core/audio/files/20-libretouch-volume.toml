@@ -18,7 +18,7 @@ volume_curve_db = [
 # Calibration of the whole output chain, set by listening: a normal listening
 # level with a phone streaming at full level lands at about 30%, the default
 # start volume.
-volume_trim_db = -14.0
+volume_trim_db = -24.0
 
 [volume]
 # Start at a moderate level, and never come back from a restart at more than
