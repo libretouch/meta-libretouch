@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Sat, 19 Dec 2026 18:10:00 +0000
+Subject: [PATCH] ASoC: libretouch: let mute settle before resetting the
+ converters
+
+At playback stop the machine driver asserted mute_out and the shared
+converter reset in the same instant. The AK4384 clicks on every PDN edge,
+even with zero data, and the amplifier's mute input needs time to take
+effect, so the click got through as a pop at the end of every fade-out,
+with the amplifier still enabled.
+
+Keep asserting mute at once, but assert the converter resets from a
+delayed work item 100 ms later, which gives mute the time to settle
+before the converters power down. A stream that starts again
+in the meantime cancels the pending reset; the start path drives the reset
+lines itself.
+
+Upstream-Status: Pending
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+--- a/sound/soc/ti/libretouch.c
++++ b/sound/soc/ti/libretouch.c
+@@ -83,6 +83,17 @@
+ #define LIBRETOUCH_UNMUTE_DELAY_MS	150
+ 
+ /*
++ * Delay from asserting mute at playback stop to resetting the converters.
++ *
++ * The AK4384 clicks on every PDN edge, even with zero data, and the amplifier
++ * needs time before its mute input takes effect. Asserting the reset in the
++ * same instant as mute let that click through as an audible pop at the end
++ * of every fade-out. 100 ms gives mute the time to settle
++ * before the converters power down.
++ */
++#define LIBRETOUCH_MUTE_SETTLE_MS	100
++
++/*
+  * How many converter reset lines a board may declare.
+  *
+  * SM2 wires the external ADC and DAC to one shared line, and its DTS says so
+@@ -105,6 +116,7 @@
+ 	struct gpio_desc *psm_disable_gpio;
+ 	struct delayed_work unmute_work;
+ 	struct delayed_work dac_reset_work;
++	struct delayed_work converter_off_work;
+ 	bool keep_converters_active;
+ 	unsigned long active_streams;
+ 	struct dentry *debugfs_dir;
+@@ -270,6 +282,27 @@
+ 		"converter resets released HIGH with McASP clocks running\n");
+ }
+ 
++/*
++ * Assert the converter resets once mute has settled after playback stopped.
++ * See LIBRETOUCH_MUTE_SETTLE_MS. A stream that started again in the meantime
++ * cancels this; the check below covers one that started while it ran.
++ */
++static void libretouch_converter_off_work(struct work_struct *work)
++{
++	struct libretouch_priv *priv =
++		container_of(to_delayed_work(work),
++			     struct libretouch_priv, converter_off_work);
++
++	if (!priv->converter_resets || READ_ONCE(priv->active_streams) ||
++	    priv->keep_converters_active)
++		return;
++
++	libretouch_set_converter_resets(priv, 0);
++	dev_dbg(priv->dev,
++		"converter resets asserted LOW %u ms after mute\n",
++		LIBRETOUCH_MUTE_SETTLE_MS);
++}
++
+ static void libretouch_unmute_work(struct work_struct *work)
+ {
+ 	struct libretouch_priv *priv =
+@@ -439,6 +472,8 @@
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		first = !priv->active_streams;
+ 		set_bit(substream->stream, &priv->active_streams);
++		/* A stop's deferred converter reset must not land on this stream. */
++		cancel_delayed_work(&priv->converter_off_work);
+ 		if (priv->converter_resets && first &&
+ 		    !priv->keep_converters_active) {
+ 			/*
+@@ -490,10 +525,16 @@
+ 		}
+ 		if (priv->converter_resets && !priv->active_streams &&
+ 		    !priv->keep_converters_active) {
+-			libretouch_set_converter_resets(priv, 0);
++			/*
++			 * Not here: resetting the converters in the same instant
++			 * as mute lets the AK4384's PDN click through before the
++			 * amplifier has muted. Defer it until mute has settled.
++			 */
++			mod_delayed_work(system_wq, &priv->converter_off_work,
++					 msecs_to_jiffies(LIBRETOUCH_MUTE_SETTLE_MS));
+ 			dev_dbg(rtd->dev,
+-				"converter resets asserted LOW, active_streams=0x%lx\n",
+-				priv->active_streams);
++				"converter reset deferred %u ms for mute to settle, active_streams=0x%lx\n",
++				LIBRETOUCH_MUTE_SETTLE_MS, priv->active_streams);
+ 		} else if (priv->converter_resets) {
+ 			dev_dbg(rtd->dev,
+ 				"keeping converter resets HIGH, active_streams=0x%lx\n",
+@@ -600,6 +641,7 @@
+ 		"libretouch,keep-converters-active");
+ 	INIT_DELAYED_WORK(&priv->unmute_work, libretouch_unmute_work);
+ 	INIT_DELAYED_WORK(&priv->dac_reset_work, libretouch_dac_reset_work);
++	INIT_DELAYED_WORK(&priv->converter_off_work, libretouch_converter_off_work);
+ 
+ 	ret = libretouch_parse_dai_link(priv);
+ 	if (ret)
+@@ -716,6 +758,7 @@
+ 	priv = snd_soc_card_get_drvdata(card);
+ 	if (priv) {
+ 		cancel_delayed_work_sync(&priv->dac_reset_work);
++		cancel_delayed_work_sync(&priv->converter_off_work);
+ 		cancel_delayed_work_sync(&priv->unmute_work);
+ 		libretouch_debugfs_exit(priv);
+ 	}
