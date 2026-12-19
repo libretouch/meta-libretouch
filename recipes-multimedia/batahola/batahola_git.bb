@@ -207,6 +207,10 @@ RDEPENDS:${PN}-plugin-aux = "${PN}"
 # The Bluetooth plugin drives BlueZ over the system bus; without bluez5 the
 # instance starts and never sees a device.
 RDEPENDS:${PN}-plugin-bluetooth = "${PN} bluez5"
-RDEPENDS:${PN}-plugin-http-stream = "${PN}"
+# The stream client loads the system's root certificates (rustls with native
+# certs) and refuses to build at all when there are none -- for plain http://
+# URLs too. Nothing else in the image pulled them in, so internet radio could
+# not play a single station.
+RDEPENDS:${PN}-plugin-http-stream = "${PN} ca-certificates"
 
 COMPATIBLE_MACHINE = "^libretouch-"
