@@ -1,0 +1,32 @@
+# SoundTouch SM2 volume behaviour for Batahola.
+#
+# The speaker's power amplifier is far too loud on the cube law Batahola uses
+# by default: everyday levels would sit within about 30 dB of full scale, and
+# 50% would be -18 dB. A speaker wants most of its range well below that, so
+# the law here is steeper: linear in dB between these breakpoints, the same
+# law the codec driver's own volume control follows. It puts a normal
+# listening level around 30%.
+
+[sink]
+volume_curve_db = [
+    [0.01, -86.9],
+    [0.10, -66.4],
+    [0.50, -31.25],
+    [1.00, 0.0],
+]
+
+# Headroom for the whole output chain: 8 dB of pre-attenuation for streamed
+# and Bluetooth sources and 2 dB of channel calibration.
+volume_trim_db = -10.0
+
+[volume]
+# Start at a moderate level, and never come back from a restart at more than
+# 70% or at less than 10%.
+default = 0.30
+startup_min = 0.10
+startup_max = 0.70
+
+# A phone's absolute volume is the system volume, rendered here through the
+# law above. WirePlumber is told not to apply it to the Bluetooth node as
+# well (50-libretouch-bluetooth.conf), so it is applied exactly once.
+render_source_volume = true
