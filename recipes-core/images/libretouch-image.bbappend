@@ -18,9 +18,21 @@ ROOTFS_POSTPROCESS_COMMAND:append:libretouch-usb = " copy_my_files;"
 ROOTFS_POSTPROCESS_COMMAND:append:libretouch-net = " copy_my_files;"
 copy_my_files() {
     if [ -d "${TOPDIR}/my-files" ]; then
-        cp -r "${TOPDIR}/my-files/"* "${IMAGE_ROOTFS}/"
+        # --remove-destination: a file in my-files replaces what the image has
+        # at that path.  Without it cp writes *through* a symlink there, so
+        # overriding a board's firmware link would overwrite the shared
+        # program the link points to.
+        cp -r --remove-destination "${TOPDIR}/my-files/"* "${IMAGE_ROOTFS}/"
     fi
 }
+
+# Rebuild the root filesystem when my-files changes.  Nothing else ties the
+# task to that directory, so without this a changed or added file is only
+# picked up when something unrelated happens to rebuild the image.
+MY_FILES_CHECKSUM = ""
+MY_FILES_CHECKSUM:libretouch-usb = "${TOPDIR}/my-files:True"
+MY_FILES_CHECKSUM:libretouch-net = "${TOPDIR}/my-files:True"
+do_rootfs[file-checksums] += "${MY_FILES_CHECKSUM}"
 
 # Hardware pokers.  libdrm-tests carries modetest, which is the only way to
 # drive the panel by hand -- note that it takes DRM master, so it will fail
