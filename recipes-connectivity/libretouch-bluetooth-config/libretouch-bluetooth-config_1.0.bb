@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 SUMMARY = "BlueZ and WirePlumber configuration for the libretouch speaker"
-DESCRIPTION = "oe-core's bluez5 installs no main.conf, so bluetoothd runs on \
-compiled defaults that describe a general-purpose computer: class 0x000100, \
+DESCRIPTION = "Without a main.conf of its own, bluetoothd runs on compiled \
+defaults that describe a general-purpose computer: class 0x000100, \
 not pairable, discoverable for 180 seconds if something asks.  This recipe \
 supplies a main.conf describing a loudspeaker.  The pairing agent and its \
 displayed passkey are owned by libretouch-ctrl so pairing UI and BlueZ policy \
@@ -25,8 +25,8 @@ SRC_URI = " \
 S = "${UNPACKDIR}"
 
 do_install() {
-    # bluez5 ships input.conf and network.conf but no main.conf, so this file
-    # collides with nothing and does not need a bbappend.
+    # BlueZ 5.86 installs a commented-out main.conf template at this path;
+    # the bluez5 bbappend removes it so that this file is the only owner.
     install -d ${D}${sysconfdir}/bluetooth
     install -m 0644 ${UNPACKDIR}/main.conf ${D}${sysconfdir}/bluetooth/main.conf
 
