@@ -13,28 +13,20 @@ playback but may not impersonate the daemon or a plugin."
 LICENSE = "GPL-3.0-or-later"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
 
-# Batahola is fetched as well, not because anything of it is installed here,
-# but because libretouch-ctrl depends on batahola-core and batahola-ipc
-# through cargo *path* dependencies that reach outside its own repository
-# (../batahola/crates/...).  The two destsuffixes reproduce that sibling
-# layout inside UNPACKDIR so the paths resolve.
-SRC_URI = " \
-    git://github.com/libretouch/libretouch-ctrl.git;protocol=https;branch=main;name=ctrl;destsuffix=libretouch-ctrl \
-    git://github.com/libretouch/batahola.git;protocol=https;branch=main;name=batahola;destsuffix=batahola \
-"
+# libretouch-ctrl talks to Batahola over D-Bus only and builds without any of
+# its crates, so this is the only checkout.  (The RDEPENDS on batahola below is
+# about the running system, not the build.)
+SRC_URI = "git://github.com/libretouch/libretouch-ctrl.git;protocol=https;branch=main;destsuffix=libretouch-ctrl"
 
-# AUTOREV for both: active development, no tags.  Pin both for a release.
-SRCREV_ctrl = "${AUTOREV}"
-SRCREV_batahola = "${AUTOREV}"
-SRCREV_FORMAT = "ctrl_batahola"
+# AUTOREV: active development, no tags.  Pin it for a release.
+SRCREV = "${AUTOREV}"
 PV = "0.1.0+git"
 
 # AUTOREV puts git hashes in PKGV, and hashes do not sort: buildhistory's
 # version-going-backwards check runs vercmp over them, so a commit whose hash
-# happens to start lower than the last one "goes backwards".  With two
-# AUTOREV repos in SRCREV_FORMAT it fires about half the time, and no amount
-# of committing makes it pass -- the check is asking a question the version
-# scheme cannot answer.
+# happens to start lower than the last one "goes backwards".  It fires about
+# half the time, and no amount of committing makes it pass -- the check is
+# asking a question the version scheme cannot answer.
 #
 # Demoted rather than silenced: once SRCREV is pinned for a release the
 # versions become orderable again, and a real regression should still be
@@ -57,17 +49,6 @@ SRC_URI[web.sha256sum] = "${LIBRETOUCH_WEB_SHA256}"
 do_install[file-checksums] += "${@'%s:True' % d.getVar('LIBRETOUCH_WEB_DIR') if d.getVar('LIBRETOUCH_WEB_DIR') else ''}"
 
 inherit cargo systemd useradd
-
-# cargo_common.bbclass synthesises a [patch] section for every git SRC_URI
-# that carries both a name and a destsuffix, keyed on the repository URL with
-# the SRC_URI *name* used as the crate name.  That is meant for recipes whose
-# Cargo.toml has git dependencies.  Here the two entries only exist to place
-# the checkouts side by side for a path dependency, and no crate is called
-# "ctrl" or "batahola", so the generated patch would fail to resolve and cargo
-# would refuse to build.  Nothing needs rewriting, so this does nothing.
-python cargo_common_do_patch_paths() {
-    pass
-}
 
 # See batahola_git.bb: crates are fetched from crates.io at build time rather
 # than vendored, and --frozen (= --locked --offline) is therefore replaced by
