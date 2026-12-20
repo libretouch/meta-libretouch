@@ -1,0 +1,8 @@
+# Sources go through the bass filter (30-libretouch-bass.conf in the
+# PipeWire configuration) on their way to the speaker; the master volume
+# stays on the speaker's hardware route.  The speaker is named explicitly:
+# with the filter there are two sinks, and "the first one seen" is no longer
+# a safe guess.
+[sink]
+device = "alsa_output.platform-sound.HiFi__Speaker__sink"
+filter = "libretouch.bass"
