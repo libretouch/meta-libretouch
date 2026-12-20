@@ -6,8 +6,8 @@ DESCRIPTION = "Installs a zero-filled WiLink NVS placeholder (wl127x-nvs.bin) an
  \
  It also installs the clean libretouch miniDSP configurations loaded by the \
  AIC3256 codec driver through the DT 'firmware-name' property: one per \
- processor module, plus a link per board under the name that board's device \
- tree asks for. \
+ processor module, one for each board with a voicing of its own, plus a link \
+ per board under the name that board's device tree asks for. \
  They are clean-room implementations built from scratch with TI PurePath Studio. \
  The PurePath project files are also contained for reference (*.pfw)."
 
@@ -26,6 +26,8 @@ SRC_URI = " \
     file://wl127x-nvs.bin \
     file://libretouch-sm2-normal.cfg \
     file://sm2_simple.pfw \
+    file://libretouch-spotty-sm2-normal.cfg \
+    file://spotty_sm2.pfw \
     file://libretouch-scm-normal.cfg \
 "
 
@@ -37,10 +39,14 @@ SRC_URI = " \
 # for a real tuning later -- drop the file in, the link goes away -- without
 # duplicating the same program under it today.
 #
+# spotty_sm2 has such a tuning: the shared program plus a speaker voicing on
+# miniDSP_A (see SM2-DSP.md).  It is installed under its own name and linked
+# like the others.
+#
 # Three boards are deliberately absent.  bardeen_sm2 and binky_sm2 do not
 # enable the AIC3256 at all, and burns_sm2 drives its own amplifier, so none of
 # them should quietly load a program written for the module's converters.
-LIBRETOUCH_DSP_BOARDS_SM2 ?= "spotty_sm2 mojo_sm2 rhino_sm2"
+LIBRETOUCH_DSP_BOARDS_SM2 ?= "mojo_sm2 rhino_sm2"
 LIBRETOUCH_DSP_BOARDS_SCM ?= "spotty_scm mojo_scm lisa_scm taigan_scm"
 
 S = "${UNPACKDIR}"
@@ -62,6 +68,10 @@ do_install() {
         ${D}${nonarch_base_libdir}/firmware/libretouch-sm2-normal.cfg
     install -m 0644 ${S}/libretouch-scm-normal.cfg \
         ${D}${nonarch_base_libdir}/firmware/libretouch-scm-normal.cfg
+    install -m 0644 ${S}/libretouch-spotty-sm2-normal.cfg \
+        ${D}${nonarch_base_libdir}/firmware/libretouch-spotty-sm2-normal.cfg
+    ln -sf libretouch-spotty-sm2-normal.cfg \
+        ${D}${nonarch_base_libdir}/firmware/spotty_sm2_normal.cfg
 
     # $board, not braces: bitbake would expand a braced name at parse time.
     for board in ${LIBRETOUCH_DSP_BOARDS_SM2}; do
