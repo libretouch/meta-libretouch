@@ -39,9 +39,9 @@ SRC_URI = " \
 # for a real tuning later -- drop the file in, the link goes away -- without
 # duplicating the same program under it today.
 #
-# spotty_sm2 has such a tuning: the shared program plus a speaker voicing on
-# miniDSP_A (see SM2-DSP.md).  It is installed under its own name and linked
-# like the others.
+# spotty_sm2 has such a tuning: its own program with speaker voicing,
+# loudness compensation, mono bass and limiters (see SM2-DSP.md).  It is
+# installed under its own name and linked like the others.
 #
 # Three boards are deliberately absent.  bardeen_sm2 and binky_sm2 do not
 # enable the AIC3256 at all, and burns_sm2 drives its own amplifier, so none of
