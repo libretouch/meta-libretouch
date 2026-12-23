@@ -120,7 +120,7 @@ GROUPADD_PARAM:libretouch-displayd = "--system libretouch-display"
 
 # libretouch-control gates org.libretouch.Control1, the bus interface of
 # this daemon that libretouch-http uses; the policy grants it to the group.
-GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio; --system libretouch-led; --system libretouch-control"
+GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio; --system libretouch-led; --system libretouch-control; --system libretouch-wifi"
 
 USERADD_PARAM:libretouch-http = "--system --home /var/lib/libretouch-http --no-create-home \
                                  --shell /sbin/nologin --user-group \
@@ -130,7 +130,7 @@ USERADD_PARAM:libretouch-http = "--system --home /var/lib/libretouch-http --no-c
 # display server -- so it has no business with /dev/dri.
 USERADD_PARAM:${PN} = "--system --home /var/lib/libretouch-ctrl --no-create-home \
                        --shell /sbin/nologin --gid libretouch-ctrl \
-                       --groups batahola-control,input,libretouch-gpio,libretouch-display,libretouch-led \
+                       --groups batahola-control,input,libretouch-gpio,libretouch-display,libretouch-led,libretouch-wifi \
                        --comment 'libretouch control daemon' libretouch-ctrl"
 
 do_install() {
@@ -159,6 +159,18 @@ do_install() {
     install -d ${D}${sysconfdir}/libretouch-ctrl
     install -m 0644 ${S}/packaging/libretouch-ctrl.toml \
         ${D}${sysconfdir}/libretouch-ctrl/libretouch-ctrl.toml
+
+    # --- Wi-Fi ----------------------------------------------------------
+    # wpa_supplicant under our own unit, which starts with the interface and
+    # keeps the saved networks in /var, and the addresses of the connection
+    # and of the setup network.
+    install -m 0644 ${S}/packaging/systemd/libretouch-wifi.service \
+        ${D}${systemd_system_unitdir}/libretouch-wifi.service
+    install -d ${D}${systemd_unitdir}/network
+    install -m 0644 ${S}/packaging/network/*.network ${D}${systemd_unitdir}/network/
+    install -d ${D}${datadir}/libretouch-ctrl
+    install -m 0644 ${S}/packaging/wpa_supplicant.conf \
+        ${D}${datadir}/libretouch-ctrl/wpa_supplicant.conf
 
     # --- display server ------------------------------------------------
     # Built from the same cargo workspace, so it costs no extra compile, but
@@ -212,7 +224,7 @@ do_install() {
 PACKAGE_BEFORE_PN = "libretouch-displayd libretouch-http"
 
 SYSTEMD_PACKAGES = "${PN} libretouch-displayd libretouch-http"
-SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service"
+SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service libretouch-wifi.service"
 # The socket starts the service on the first connection.
 SYSTEMD_SERVICE:libretouch-http = "libretouch-http.socket libretouch-http.service"
 SYSTEMD_SERVICE:libretouch-displayd = "libretouch-displayd.service"
@@ -254,6 +266,9 @@ FILES:${PN} = " \
     ${bindir}/libretouch-ctrl \
     ${datadir}/dbus-1/system.d/org.libretouch.Control.conf \
     ${systemd_system_unitdir}/libretouch-ctrl.service \
+    ${systemd_system_unitdir}/libretouch-wifi.service \
+    ${systemd_unitdir}/network \
+    ${datadir}/libretouch-ctrl \
     ${nonarch_libdir}/sysusers.d/libretouch-ctrl.conf \
     ${nonarch_libdir}/tmpfiles.d/libretouch-ctrl.conf \
     ${nonarch_base_libdir}/udev/rules.d/70-libretouch-ctrl-gpio.rules \
@@ -268,6 +283,6 @@ CONFFILES:${PN} = "${sysconfdir}/libretouch-ctrl/libretouch-ctrl.toml"
 # daemon has no other way to reach the panel now, and the dependency is also
 # what guarantees the libretouch-display group exists before this user joins
 # it at rootfs time.
-RDEPENDS:${PN} = "batahola bluez5 libretouch-bluetooth-config libretouch-displayd"
+RDEPENDS:${PN} = "batahola bluez5 libretouch-bluetooth-config libretouch-displayd wpa-supplicant"
 
 COMPATIBLE_MACHINE = "^libretouch-"
