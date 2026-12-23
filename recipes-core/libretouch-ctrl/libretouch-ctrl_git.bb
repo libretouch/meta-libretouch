@@ -44,6 +44,18 @@ WARN_QA:append = " version-going-backwards"
 
 S = "${UNPACKDIR}/libretouch-ctrl"
 
+# The browser app libretouch-http serves.  The image does not run npm: the
+# app's built files come from the tarball the repository's web workflow
+# publishes, by URL and checksum -- or, while developing, from a local
+# build of web/ (npm run build) named by LIBRETOUCH_WEB_DIR, which wins.
+# With neither, libretouch-http runs without the app; the API still works.
+LIBRETOUCH_WEB_TARBALL ??= ""
+LIBRETOUCH_WEB_SHA256 ??= ""
+LIBRETOUCH_WEB_DIR ??= ""
+SRC_URI += "${@'%s;name=web;subdir=web-dist' % d.getVar('LIBRETOUCH_WEB_TARBALL') if d.getVar('LIBRETOUCH_WEB_TARBALL') else ''}"
+SRC_URI[web.sha256sum] = "${LIBRETOUCH_WEB_SHA256}"
+do_install[file-checksums] += "${@'%s:True' % d.getVar('LIBRETOUCH_WEB_DIR') if d.getVar('LIBRETOUCH_WEB_DIR') else ''}"
+
 inherit cargo systemd useradd
 
 # cargo_common.bbclass synthesises a [patch] section for every git SRC_URI
@@ -97,7 +109,7 @@ DEBUG_PREFIX_MAP_EXTRA:toolchain-gcc = "-ffile-prefix-map=${CARGO_HOME}=${TARGET
 # transport commands without being able to claim a Batahola bus name.  The
 # dependency is what guarantees that group exists before this user joins it.
 USERADD_DEPENDS = "batahola"
-USERADD_PACKAGES = "${PN} libretouch-displayd"
+USERADD_PACKAGES = "${PN} libretouch-displayd libretouch-http"
 
 # libretouch-display gates who may draw on the panel; the bus policy grants
 # the interface to this group rather than to a named user, so a second client
@@ -106,7 +118,14 @@ USERADD_PACKAGES = "${PN} libretouch-displayd"
 # libretouch-ctrl depends on displayd, which is what orders the two preinsts.
 GROUPADD_PARAM:libretouch-displayd = "--system libretouch-display"
 
-GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio; --system libretouch-led"
+# libretouch-control gates org.libretouch.Control1, the bus interface of
+# this daemon that libretouch-http uses; the policy grants it to the group.
+GROUPADD_PARAM:${PN} = "--system libretouch-ctrl; --system libretouch-gpio; --system libretouch-led; --system libretouch-control"
+
+USERADD_PARAM:libretouch-http = "--system --home /var/lib/libretouch-http --no-create-home \
+                                 --shell /sbin/nologin --user-group \
+                                 --groups batahola-control,libretouch-control \
+                                 --comment 'libretouch HTTPS API' libretouch-http"
 # `video` is gone: this daemon no longer opens the DRM card -- see the
 # display server -- so it has no business with /dev/dri.
 USERADD_PARAM:${PN} = "--system --home /var/lib/libretouch-ctrl --no-create-home \
@@ -158,6 +177,31 @@ do_install() {
     install -d ${D}${docdir}/libretouch
     install -m 0644 ${S}/docs/display-server.md \
         ${D}${docdir}/libretouch/display-server.md
+
+    install -m 0644 ${S}/packaging/dbus/org.libretouch.Control.conf \
+        ${D}${datadir}/dbus-1/system.d/org.libretouch.Control.conf
+
+    # --- HTTPS API and browser app ---------------------------------------
+    install -m 0755 ${B}/target/${CARGO_TARGET_SUBDIR}/libretouch-http \
+        ${D}${bindir}/libretouch-http
+    install -m 0644 ${S}/packaging/systemd/libretouch-http.service \
+        ${D}${systemd_system_unitdir}/libretouch-http.service
+    install -m 0644 ${S}/packaging/systemd/libretouch-http.socket \
+        ${D}${systemd_system_unitdir}/libretouch-http.socket
+    install -d ${D}${sysconfdir}/libretouch-http
+    install -m 0644 ${S}/packaging/libretouch-http.toml \
+        ${D}${sysconfdir}/libretouch-http/config.toml
+    install -m 0644 ${S}/docs/openapi.yaml ${D}${docdir}/libretouch/openapi.yaml
+    web="${LIBRETOUCH_WEB_DIR}"
+    [ -n "$web" ] || web="${UNPACKDIR}/web-dist"
+    if [ -f "$web/index.html" ]; then
+        install -d ${D}${datadir}/libretouch-http/web
+        cp -R --no-preserve=ownership "$web"/. ${D}${datadir}/libretouch-http/web/
+        find ${D}${datadir}/libretouch-http/web -type d -exec chmod 0755 {} +
+        find ${D}${datadir}/libretouch-http/web -type f -exec chmod 0644 {} +
+    else
+        bbwarn "no browser app: set LIBRETOUCH_WEB_TARBALL or LIBRETOUCH_WEB_DIR"
+    fi
 }
 
 # Split out even though one image serves every machine and both packages
@@ -165,10 +209,12 @@ do_install() {
 # users and units, and a package apiece keeps that visible.  It also keeps the
 # door open for an image that wants the panel without the control daemon
 # (bring-up, a display-only variant) without the recipe having to change.
-PACKAGE_BEFORE_PN = "libretouch-displayd"
+PACKAGE_BEFORE_PN = "libretouch-displayd libretouch-http"
 
-SYSTEMD_PACKAGES = "${PN} libretouch-displayd"
+SYSTEMD_PACKAGES = "${PN} libretouch-displayd libretouch-http"
 SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service"
+# The socket starts the service on the first connection.
+SYSTEMD_SERVICE:libretouch-http = "libretouch-http.socket libretouch-http.service"
 SYSTEMD_SERVICE:libretouch-displayd = "libretouch-displayd.service"
 SYSTEMD_AUTO_ENABLE = "enable"
 
@@ -190,8 +236,23 @@ FILES:libretouch-displayd = " \
 # package set.  See display-server.md, "Devices without a display".
 RDEPENDS:libretouch-displayd = "libretouch-boot-splash-image"
 
+FILES:libretouch-http = " \
+    ${bindir}/libretouch-http \
+    ${systemd_system_unitdir}/libretouch-http.service \
+    ${systemd_system_unitdir}/libretouch-http.socket \
+    ${sysconfdir}/libretouch-http \
+    ${datadir}/libretouch-http \
+    ${docdir}/libretouch/openapi.yaml \
+"
+CONFFILES:libretouch-http = "${sysconfdir}/libretouch-http/config.toml"
+# Useless without the two daemons it translates for; the dependency on this
+# recipe's main package also orders the libretouch-control group before
+# this user joins it.
+RDEPENDS:libretouch-http = "${PN} batahola"
+
 FILES:${PN} = " \
     ${bindir}/libretouch-ctrl \
+    ${datadir}/dbus-1/system.d/org.libretouch.Control.conf \
     ${systemd_system_unitdir}/libretouch-ctrl.service \
     ${nonarch_libdir}/sysusers.d/libretouch-ctrl.conf \
     ${nonarch_libdir}/tmpfiles.d/libretouch-ctrl.conf \

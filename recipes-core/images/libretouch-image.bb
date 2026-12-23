@@ -165,8 +165,9 @@ IMAGE_INSTALL += " kernel-modules"
 #
 # What makes the box a speaker rather than a board that boots.  Batahola owns
 # the audio path, libretouch-ctrl drives it from the buttons, the IR remote
-# and the display, and libretouch-displayd owns the panel; see
-# libretouch-ctrl_git.bb and display-server.md.
+# and the display, libretouch-displayd owns the panel, and libretouch-http
+# serves the REST API and browser app; see libretouch-ctrl_git.bb and
+# display-server.md.
 #
 # This belongs to every machine, which is why it is here and not in the
 # bbappend: everything in the bbappend is gated on the development machines,
@@ -187,6 +188,7 @@ IMAGE_INSTALL += " \
 	batahola-plugin-bluetooth \
 	batahola-plugin-http-stream \
 	libretouch-ctrl \
+	libretouch-http \
 	libretouch-bluetooth-config \
 "
 
