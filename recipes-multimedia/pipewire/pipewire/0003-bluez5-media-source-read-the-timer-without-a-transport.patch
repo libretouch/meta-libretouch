@@ -1,0 +1,35 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] bluez5: media-source: read the timer even without a transport
+
+When a device disconnects while it plays, the transport is gone before the
+node is stopped. media_on_timeout() then returned without reading the
+expired timer, so the data loop called it again at once, at realtime
+priority, until the node was stopped. On a single core that starves the
+thread that would stop it, and the audio output with it.
+
+Upstream-Status: Pending
+---
+--- a/spa/plugins/bluez5/media-source.c	2026-12-24 23:08:27.781794223 +0000
++++ b/spa/plugins/bluez5/media-source.c	2026-12-24 23:08:27.796690947 +0000
+@@ -837,9 +837,6 @@
+ 	uint64_t prev_time, now_time;
+ 	int res;
+ 
+-	if (this->transport == NULL)
+-		return;
+-
+ 	if (this->started) {
+ 		if ((res = spa_system_timerfd_read(this->data_system, this->timerfd, &exp)) < 0) {
+ 			if (res != -EAGAIN)
+@@ -848,6 +845,11 @@
+ 		}
+ 	}
+ 
++	/* Only after reading the timer: it stays readable otherwise, and the
++	 * data loop spins until the node is stopped. */
++	if (this->transport == NULL)
++		return;
++
+ 	prev_time = this->current_time;
+ 	now_time = this->current_time = this->next_time;
+ 

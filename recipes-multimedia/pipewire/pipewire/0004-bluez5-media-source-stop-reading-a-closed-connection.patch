@@ -1,0 +1,27 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] bluez5: media-source: stop reading a closed connection
+
+When a device disconnects while it plays, its socket stays readable and
+every read returns 0. That passed for having no data, so the data loop read
+it again at once, at realtime priority, until the node was stopped. On a
+single core that starves the thread that would stop it, and the audio output
+with it: 18 seconds of dropouts were seen.
+
+Upstream-Status: Pending
+---
+--- a/spa/plugins/bluez5/media-source.c	2026-12-24 23:44:16.428581026 +0000
++++ b/spa/plugins/bluez5/media-source.c	2026-12-24 23:44:16.445116831 +0000
+@@ -731,6 +731,13 @@
+ 	uint64_t now = 0;
+ 	int pkt_seqnum = -1;
+ 
++	/* A closed socket stays readable, and reading it returns 0, the same
++	 * as having no data. */
++	if (source->rmask & SPA_IO_HUP) {
++		spa_log_debug(this->log, "%p: connection closed, stop reading", this);
++		goto stop;
++	}
++
+ 	/* make sure the source is an input */
+ 	if ((source->rmask & SPA_IO_IN) == 0) {
+ 		if (source->rmask & SPA_IO_ERR) {

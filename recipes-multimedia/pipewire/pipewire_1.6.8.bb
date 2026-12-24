@@ -26,6 +26,8 @@ SRCREV = "b741e0c74f5436f0c925f7741140db0efd32cf4e"
 BRANCH = "${@oe.utils.trim_version('${PV}', 2)}"
 SRC_URI = "git://gitlab.freedesktop.org/pipewire/pipewire.git;branch=${BRANCH};protocol=https;tag=${PV}"
 SRC_URI += "file://0002-spa-plugins-alsa-acp-compat.h-p-is-already-const-do-.patch"
+SRC_URI += "file://0003-bluez5-media-source-read-the-timer-without-a-transport.patch"
+SRC_URI += "file://0004-bluez5-media-source-stop-reading-a-closed-connection.patch"
 
 inherit meson pkgconfig systemd gettext useradd
 
