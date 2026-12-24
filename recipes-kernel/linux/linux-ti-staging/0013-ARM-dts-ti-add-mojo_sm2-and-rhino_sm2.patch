@@ -850,7 +850,7 @@ index 000000000000..96890ad422a2
 +		 */
 +		compatible = "solomon,ssd1327";
 +		reg = <0>;
-+		spi-max-frequency = <6000000>;
++		spi-max-frequency = <4000000>;
 +		/* SPI mode 3 (CPOL=1, CPHA=1); use McSPI hardware chip select. */
 +		spi-cpol;
 +		spi-cpha;
