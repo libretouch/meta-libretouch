@@ -1,0 +1,4 @@
+# The processor cannot decode, convert and mix two sources at once without
+# dropouts: fade the old one out before the new one starts.
+[routing]
+overlap = false

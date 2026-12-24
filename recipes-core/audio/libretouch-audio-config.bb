@@ -13,6 +13,7 @@ SRC_URI = "file://asound.conf \
            file://20-libretouch-volume.toml \
            file://30-libretouch-bass.conf \
            file://30-libretouch-bass.toml \
+           file://40-libretouch-routing.toml \
            file://10-libretouch-wireplumber-state.conf \
            file://aux.toml \
            file://ucm2/libretouch/libretouch.conf \
@@ -67,6 +68,9 @@ do_install() {
         ${D}${sysconfdir}/batahola/config.d/20-libretouch-volume.toml
     install -m 0644 ${UNPACKDIR}/30-libretouch-bass.toml \
         ${D}${sysconfdir}/batahola/config.d/30-libretouch-bass.toml
+    # One source at a time: what this processor can keep up with.
+    install -m 0644 ${UNPACKDIR}/40-libretouch-routing.toml \
+        ${D}${sysconfdir}/batahola/config.d/40-libretouch-routing.toml
 
     # A state directory for WirePlumber, so the route levels it saves
     # survive a restart instead of coming back at its default.
@@ -95,6 +99,7 @@ FILES:${PN} = " \
     ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
     ${sysconfdir}/batahola/config.d/20-libretouch-volume.toml \
     ${sysconfdir}/batahola/config.d/30-libretouch-bass.toml \
+    ${sysconfdir}/batahola/config.d/40-libretouch-routing.toml \
     ${sysconfdir}/batahola/plugins.d/aux.toml \
     ${systemd_system_unitdir}/wireplumber.service.d/10-libretouch-state.conf \
     ${datadir}/alsa/ucm2/libretouch \
@@ -114,5 +119,6 @@ CONFFILES:${PN} = " \
     ${sysconfdir}/batahola/config.d/10-libretouch-rate.toml \
     ${sysconfdir}/batahola/config.d/20-libretouch-volume.toml \
     ${sysconfdir}/batahola/config.d/30-libretouch-bass.toml \
+    ${sysconfdir}/batahola/config.d/40-libretouch-routing.toml \
     ${sysconfdir}/batahola/plugins.d/aux.toml \
 "
