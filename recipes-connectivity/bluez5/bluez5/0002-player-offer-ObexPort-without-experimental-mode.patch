@@ -1,0 +1,22 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] player: offer ObexPort without experimental mode
+
+It says where a phone has its covers. Experimental mode as a whole also
+brings in LE Audio services, which must stay off on controllers that cannot
+do that.
+
+Upstream-Status: Inappropriate [configuration]
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+--- a/profiles/audio/player.c
++++ b/profiles/audio/player.c
+@@ -801,8 +801,7 @@
+ 	{ "Browsable", "b", get_browsable, NULL, browsable_exists },
+ 	{ "Searchable", "b", get_searchable, NULL, searchable_exists },
+ 	{ "Playlist", "o", get_playlist, NULL, playlist_exists },
+-	{ "ObexPort", "q", get_obexport, NULL, obexport_exists,
+-			G_DBUS_PROPERTY_FLAG_EXPERIMENTAL },
++	{ "ObexPort", "q", get_obexport, NULL, obexport_exists },
+ 	{ }
+ };
+ 

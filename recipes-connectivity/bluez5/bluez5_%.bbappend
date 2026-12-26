@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# No OBEX.  obexd is BlueZ's file-transfer and phonebook daemon; a speaker only
-# sinks audio, and nothing here talks to it.  The bluez5 package hard-depends
-# on bluez5-obex, and obexd links libical, whose ICU support brings in 37 MB of
-# libicudata/libicuuc/libicui18n -- more than a third of the NAND root
-# filesystem, enough that it no longer fits its partition.
-PACKAGECONFIG:remove = "obex-profiles"
+# From OBEX, only what fetches the covers that AVRCP names. As it comes, obexd
+# also serves files, contacts and messages, which a speaker should not, and
+# links libical for that, whose ICU support brings in 37 MB of libraries --
+# more than a third of the NAND root filesystem.
+FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+SRC_URI += " \
+    file://0001-obexd-build-only-the-client-for-cover-art.patch \
+    file://0002-player-offer-ObexPort-without-experimental-mode.patch \
+"
+PACKAGECONFIG[obex-profiles] = "--enable-obex,--disable-obex"
 
-# No deprecated tools either: hcitool, hciconfig, hcidump, hciattach, sdptool,
+# No deprecated tools: hcitool, hciconfig, hcidump, hciattach, sdptool,
 # rfcomm, ciptool and gatttool, all superseded by bluetoothctl, btmgmt and
 # btmon.  The onboard radio is attached by the kernel (serdev), not hciattach,
 # and libretouch-bluetooth-power powers the controller through bluetoothd.
