@@ -153,6 +153,13 @@ do_install() {
     install -m 0644 ${S}/packaging/wpa_supplicant.conf \
         ${D}${datadir}/libretouch-ctrl/wpa_supplicant.conf
 
+    # --- Host name ------------------------------------------------------
+    # Derived from the device name; the daemon may not change it itself.
+    install -m 0644 ${S}/packaging/systemd/libretouch-hostname.service \
+        ${S}/packaging/systemd/libretouch-hostname.path ${D}${systemd_system_unitdir}/
+    install -D -m 0755 ${S}/packaging/apply-hostname \
+        ${D}${libexecdir}/libretouch-ctrl/apply-hostname
+
     # --- display server ------------------------------------------------
     # Built from the same cargo workspace, so it costs no extra compile, but
     # packaged separately: it is an independent daemon with its own lifetime
@@ -184,6 +191,11 @@ do_install() {
     install -d ${D}${sysconfdir}/libretouch-http
     install -m 0644 ${S}/packaging/libretouch-http.toml \
         ${D}${sysconfdir}/libretouch-http/config.toml
+    # The announcement on the network, made by systemd-resolved.
+    install -d ${D}${systemd_unitdir}/dnssd ${D}${systemd_unitdir}/resolved.conf.d
+    install -m 0644 ${S}/packaging/dnssd/libretouch-http.dnssd ${D}${systemd_unitdir}/dnssd/
+    install -m 0644 ${S}/packaging/resolved/libretouch-http.conf \
+        ${D}${systemd_unitdir}/resolved.conf.d/
     install -m 0644 ${S}/docs/openapi.yaml ${D}${docdir}/libretouch/openapi.yaml
     web="${LIBRETOUCH_WEB_DIR}"
     [ -n "$web" ] || web="${UNPACKDIR}/web-dist"
@@ -205,7 +217,8 @@ do_install() {
 PACKAGE_BEFORE_PN = "libretouch-displayd libretouch-http"
 
 SYSTEMD_PACKAGES = "${PN} libretouch-displayd libretouch-http"
-SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service libretouch-wifi.service"
+SYSTEMD_SERVICE:${PN} = "libretouch-ctrl.service libretouch-wifi.service \
+                         libretouch-hostname.service libretouch-hostname.path"
 # The socket starts the service on the first connection.
 SYSTEMD_SERVICE:libretouch-http = "libretouch-http.socket libretouch-http.service"
 SYSTEMD_SERVICE:libretouch-displayd = "libretouch-displayd.service"
@@ -233,6 +246,8 @@ FILES:libretouch-http = " \
     ${bindir}/libretouch-http \
     ${systemd_system_unitdir}/libretouch-http.service \
     ${systemd_system_unitdir}/libretouch-http.socket \
+    ${systemd_unitdir}/dnssd \
+    ${systemd_unitdir}/resolved.conf.d \
     ${sysconfdir}/libretouch-http \
     ${datadir}/libretouch-http \
     ${docdir}/libretouch/openapi.yaml \
@@ -248,6 +263,9 @@ FILES:${PN} = " \
     ${datadir}/dbus-1/system.d/org.libretouch.Control.conf \
     ${systemd_system_unitdir}/libretouch-ctrl.service \
     ${systemd_system_unitdir}/libretouch-wifi.service \
+    ${systemd_system_unitdir}/libretouch-hostname.service \
+    ${systemd_system_unitdir}/libretouch-hostname.path \
+    ${libexecdir}/libretouch-ctrl \
     ${systemd_unitdir}/network \
     ${datadir}/libretouch-ctrl \
     ${nonarch_libdir}/sysusers.d/libretouch-ctrl.conf \

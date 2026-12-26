@@ -6,6 +6,8 @@ RequiredForOnline=no
 
 [Network]
 DHCP=yes
+# Lets clients on the network find the device; libretouch-http has the service.
+MulticastDNS=yes
 #DHCP=ipv4
 #LinkLocalAddressing=no
 
