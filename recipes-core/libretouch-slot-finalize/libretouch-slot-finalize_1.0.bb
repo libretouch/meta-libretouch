@@ -39,5 +39,5 @@ RDEPENDS:${PN} = "systemd"
 # NAND machines only.  This writes kernel slot signatures in NAND, so it has no
 # business being buildable -- let alone installable -- for the USB and netboot
 # machines, which boot devices whose flash is meant to stay as it is.
-# libretouch-image-nand.bb is the only image that installs it.
+# libretouch-image installs it for that machine only.
 COMPATIBLE_MACHINE = "^libretouch-nand"

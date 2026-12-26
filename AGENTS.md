@@ -22,9 +22,8 @@ recipes must stay compatible with it.
 |---|---|
 | `conf/distro/libretouch.conf` | Distro derived from Arago; SBOM/licence bookkeeping and the `LIBRETOUCH_RELEASE` source archiver |
 | `conf/machine/include/libretouch-common.inc` | Shared by every machine — SoC, kernel/u-boot baseline, flash geometry, serial console, and `LIBRETOUCH_BOARDS` with the device-tree/boot-name maps derived from it |
-| `recipes-core/images/libretouch-image.bb` | Minimal rootfs, UBI/UBIFS output for NAND production |
+| `recipes-core/images/libretouch-image.bb` | The root filesystem; for `libretouch-nand` packaged as a `.stu` update with UBI/UBIFS inside |
 | `recipes-core/images/libretouch-image.bbappend` | USB debugging image additions with WIC output (wic.xz + wic.bmap) |
-| `recipes-core/images/libretouch-image-nand.bb` | The `.stu` update package for the production path |
 | `recipes-core/images/libretouch-initramfs.bb` | The initramfs every boot method uses |
 | `classes/image_types_stu.bbclass`, `files/build_stu.py` | STU packaging |
 | `wic/usbimage-2part.wks` | Disk layout: FAT boot partition + ext4 rootfs |
