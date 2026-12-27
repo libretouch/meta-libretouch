@@ -28,7 +28,7 @@ ERROR_QA:remove = "version-going-backwards"
 WARN_QA:append = " version-going-backwards"
 
 
-inherit cargo pkgconfig systemd useradd
+inherit cargo pkgconfig rust-licenses systemd useradd
 
 # --- Plugins ---------------------------------------------------------------
 #
@@ -64,12 +64,14 @@ CARGO_BUILD_FLAGS = "-v --locked --target ${RUST_HOST_SYS} ${BUILD_MODE} --manif
 
 # Only what is packaged is built.  Without this the workspace default would
 # also build the control-http plugin, which is deliberately not shipped.
-CARGO_BUILD_FLAGS += " \
+BATAHOLA_SELECTION = " \
     -p batahola-daemon \
     -p batahola-cli \
     ${@' '.join('-p %s' % c for c in d.getVar('BATAHOLA_PLUGIN_CRATES').split())} \
     --features batahola-daemon/pipewire-backend \
 "
+CARGO_BUILD_FLAGS += "${BATAHOLA_SELECTION}"
+RUST_LICENSES_SELECTION = "${BATAHOLA_SELECTION}"
 
 # The workspace sets strip = "symbols" in [profile.release], which is right
 # for a binary you ship yourself and wrong here: OE does its own stripping and

@@ -48,7 +48,14 @@ SRC_URI += "${@'%s;name=web;subdir=web-dist' % d.getVar('LIBRETOUCH_WEB_TARBALL'
 SRC_URI[web.sha256sum] = "${LIBRETOUCH_WEB_SHA256}"
 do_install[file-checksums] += "${@'%s:True' % d.getVar('LIBRETOUCH_WEB_DIR') if d.getVar('LIBRETOUCH_WEB_DIR') else ''}"
 
-inherit cargo systemd useradd
+inherit cargo rust-licenses systemd useradd
+
+# Compiled in: the display fonts, and the logos of the sources.
+RUST_LICENSES_EXTRA = " \
+    Dosis=crates/libretouch-ctrl-daemon/fonts/LICENSE.dosis \
+    Helvetica=crates/libretouch-ctrl-daemon/fonts/LICENSE.helvetica \
+    Material-Design-Icons=spdx:Apache-2.0 \
+"
 
 # See batahola_git.bb: crates are fetched from crates.io at build time rather
 # than vendored, and --frozen (= --locked --offline) is therefore replaced by
