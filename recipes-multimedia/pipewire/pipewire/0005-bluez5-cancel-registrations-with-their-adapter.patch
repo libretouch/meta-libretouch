@@ -1,0 +1,94 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] bluez5: cancel registrations together with their adapter
+
+When bluetoothd goes away, its adapters are freed, but a RegisterApplication
+call that still waits for its reply keeps the freed adapter as user data.
+The error reply then reads it: WirePlumber was seen to fall back to the old
+endpoint API with an invalid object path, on which libdbus aborts. Restarting
+bluetoothd right after its start is enough, and a USB Bluetooth controller
+found at boot does that.
+
+Keep the pending calls in the adapter and cancel them when it is freed. Also
+leave out the fallback to the old API when the daemon is gone.
+
+Upstream-Status: Pending
+---
+--- a/spa/plugins/bluez5/defs.h	2026-12-29 21:09:06.725252981 +0000
++++ b/spa/plugins/bluez5/defs.h	2026-12-29 21:09:06.744843293 +0000
+@@ -379,6 +379,8 @@
+ 	unsigned int has_media1_interface:1;
+ 	unsigned int le_audio_bcast_supported:1;
+ 	unsigned int tx_timestamping_supported:1;
++	DBusPendingCall *a2dp_register_call;
++	DBusPendingCall *bap_register_call;
+ 	struct spa_list remote_endpoint_list;
+ };
+ 
+--- a/spa/plugins/bluez5/bluez5-dbus.c	2026-12-29 21:09:06.725082243 +0000
++++ b/spa/plugins/bluez5/bluez5-dbus.c	2026-12-29 21:09:06.746690871 +0000
+@@ -1696,6 +1696,9 @@
+ 		}
+ 	}
+ 
++	cancel_and_unref(&adapter->a2dp_register_call);
++	cancel_and_unref(&adapter->bap_register_call);
++
+ 	spa_bt_player_destroy(adapter->dummy_player);
+ 
+ 	spa_list_remove(&adapter->link);
+@@ -5904,7 +5907,8 @@
+ 	struct spa_bt_monitor *monitor = adapter->monitor;
+ 	bool fallback = true;
+ 
+-	spa_autoptr(DBusMessage) r = steal_reply_and_unref(&pending);
++	spa_assert(adapter->a2dp_register_call == pending);
++	spa_autoptr(DBusMessage) r = steal_reply_and_unref(&adapter->a2dp_register_call);
+ 	if (r == NULL)
+ 		return;
+ 
+@@ -5916,6 +5920,9 @@
+ 	if (dbus_message_get_type(r) == DBUS_MESSAGE_TYPE_ERROR) {
+ 		spa_log_error(monitor->log, "RegisterApplication() failed: %s",
+ 		        dbus_message_get_error_name(r));
++		/* The daemon went away; the older API would not reach it either. */
++		if (dbus_message_is_error(r, DBUS_ERROR_NO_REPLY))
++			fallback = false;
+ 		goto finish;
+ 	}
+ 
+@@ -5932,7 +5939,8 @@
+ 	struct spa_bt_adapter *adapter = user_data;
+ 	struct spa_bt_monitor *monitor = adapter->monitor;
+ 
+-	spa_autoptr(DBusMessage) r = steal_reply_and_unref(&pending);
++	spa_assert(adapter->bap_register_call == pending);
++	spa_autoptr(DBusMessage) r = steal_reply_and_unref(&adapter->bap_register_call);
+ 	if (r == NULL)
+ 		return;
+ 
+@@ -6074,12 +6082,15 @@
+ 	struct spa_bt_monitor *monitor = a->monitor;
+ 	const char *ep_type_name = (bap ? "LE Audio" : "A2DP");
+ 	spa_autoptr(DBusMessage) m = NULL;
++	DBusPendingCall **call = bap ? &a->bap_register_call : &a->a2dp_register_call;
+ 	DBusMessageIter i, d;
+ 
+ 	if (bap && a->bap_application_registered)
+ 		return 0;
+ 	if (!bap && a->a2dp_application_registered)
+ 		return 0;
++	if (*call)
++		return 0;
+ 
+ 	if ((bap && !a->le_audio_supported) && (bap && !a->le_audio_bcast_supported)) {
+ 		spa_log_info(monitor->log, "Adapter %s indicates LE Audio unsupported: not registering application",
+@@ -6108,7 +6119,8 @@
+ 	dbus_message_iter_open_container(&i, DBUS_TYPE_ARRAY, "{sv}", &d);
+ 	dbus_message_iter_close_container(&i, &d);
+ 
+-	if (!send_with_reply(monitor->conn, m, bap ? bluez_register_application_bap_reply : bluez_register_application_a2dp_reply, a))
++	*call = send_with_reply(monitor->conn, m, bap ? bluez_register_application_bap_reply : bluez_register_application_a2dp_reply, a);
++	if (!*call)
+ 		return -EIO;
+ 
+ 	return 0;

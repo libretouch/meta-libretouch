@@ -28,6 +28,7 @@ SRC_URI = "git://gitlab.freedesktop.org/pipewire/pipewire.git;branch=${BRANCH};p
 SRC_URI += "file://0002-spa-plugins-alsa-acp-compat.h-p-is-already-const-do-.patch"
 SRC_URI += "file://0003-bluez5-media-source-read-the-timer-without-a-transport.patch"
 SRC_URI += "file://0004-bluez5-media-source-stop-reading-a-closed-connection.patch"
+SRC_URI += "file://0005-bluez5-cancel-registrations-with-their-adapter.patch"
 
 inherit meson pkgconfig systemd gettext useradd
 
