@@ -434,6 +434,9 @@ CONFIG_RTC_CLASS=y
 # CONFIG_RTC_HCTOSYS is not set
 CONFIG_RTC_DRV_OMAP=m
 CONFIG_DMADEVICES=y
+# Built in, so that its 60 channels are announced before udev listens. None of
+# those events has a rule, and handling them costs half a second at boot.
+CONFIG_TI_CPPI41=y
 CONFIG_XILINX_DMA=y
 CONFIG_DW_DMAC=y
 CONFIG_DMABUF_HEAPS=y
@@ -539,3 +542,9 @@ CONFIG_PRINTK_TIME=y
 CONFIG_MAGIC_SYSRQ=y
 CONFIG_DEBUG_FS=y
 # CONFIG_FTRACE is not set
+
+# systemd asks the console for its type and size at boot and waits about a
+# second for the answer, which a serial port with nothing attached never gives.
+# The bootloader's command line cannot be changed, so add the answers here.
+CONFIG_CMDLINE="systemd.tty.term.console=vt220 systemd.tty.rows.console=24 systemd.tty.columns.console=80"
+CONFIG_CMDLINE_EXTEND=y

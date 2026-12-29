@@ -108,7 +108,7 @@ mount -t debugfs debugfs /sys/kernel/debug
 # filesystem itself is on USB, so these cannot be deferred to the rootfs.
 # ext4/jbd2/mbcache are here for the same reason: the root filesystem's own
 # type is ext4, so its driver has to be loaded before it can be mounted.
-for module in phy_am335x_control phy_am335x cppi41 musb_hdrc musb_dsps usb_storage sd_mod jbd2 mbcache ext4; do
+for module in phy_am335x_control phy_am335x musb_hdrc musb_dsps usb_storage sd_mod jbd2 mbcache ext4; do
     modprobe "$module" || echo "WARNING: failed to load $module"
 done
 

@@ -1,0 +1,274 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Tue, 29 Dec 2026 21:30:00 +0000
+Subject: [PATCH] ASoC: aic3256: write consecutive registers in one go
+
+Loading the miniDSP configuration took one SPI message for each of its
+several thousand registers, about a quarter of a second of processor time at
+boot. The codec counts the register address up by itself, so give regmap a
+bus that takes blocks, and have the loader collect the values for
+consecutive registers.
+
+The configuration also asks for pauses ("d N", in milliseconds) after the
+reset and while the reference charges. The loader skipped those lines, which
+the slow writes partly made up for. Honour them now.
+
+Failed writes no longer go unnoticed.
+
+Upstream-Status: Pending
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+--- a/sound/soc/codecs/libretouch-aic3256.c	2026-12-29 21:08:17.966043708 +0000
++++ b/sound/soc/codecs/libretouch-aic3256.c	2026-12-29 21:08:17.984311883 +0000
+@@ -16,6 +16,7 @@
+ #include <linux/of.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/regmap.h>
++#include <linux/unaligned.h>
+ #include <linux/firmware.h>
+ #include <linux/delay.h>
+ #include <linux/workqueue.h>
+@@ -146,63 +147,85 @@
+ 	u16 dbg_reg;
+ 	u8 volume;
+ 	bool keep_dsp_active;
++	/* One register address and up to a page of values, for spi_write() */
++	u8 tx[1 + LIBRETOUCH_AIC3256_PAGE_SIZE] ____cacheline_aligned;
+ };
+ 
+ /* ------------------------------------------------------------------ */
+ /* Custom regmap bus — handles page selection transparently            */
+ /* ------------------------------------------------------------------ */
+ 
+-static int libretouch_aic3256_reg_write(void *context, unsigned int reg,
+-				    unsigned int val)
++static int libretouch_aic3256_select_page(struct libretouch_aic3256_priv *priv,
++					  u8 page)
++{
++	u8 tx[2] = { 0, page };		/* page register, write (R/W=0) */
++	int ret;
++
++	if (page == priv->current_page)
++		return 0;
++
++	ret = spi_write(priv->spi, tx, sizeof(tx));
++	if (ret < 0)
++		return ret;
++	priv->current_page = page;
++	return 0;
++}
++
++/*
++ * @data is the logical register, 16 bits big endian, followed by the values.
++ * The codec counts the register address up by itself, so values for
++ * consecutive registers of one page go out in a single transfer.  Regmap's
++ * lock covers priv->tx and priv->current_page.
++ */
++static int libretouch_aic3256_bus_write(void *context, const void *data,
++					size_t count)
+ {
+ 	struct libretouch_aic3256_priv *priv = context;
+-	u8 page = reg / LIBRETOUCH_AIC3256_PAGE_SIZE;
++	unsigned int reg = get_unaligned_be16(data);
+ 	u8 offset = reg % LIBRETOUCH_AIC3256_PAGE_SIZE;
+-	u8 tx[2];
++	size_t len = count - 2;
+ 	int ret;
+ 
+-	if (page != priv->current_page) {
+-		tx[0] = 0;		/* page register, write (R/W=0) */
+-		tx[1] = page;
+-		ret = spi_write(priv->spi, tx, 2);
+-		if (ret < 0)
+-			return ret;
+-		priv->current_page = page;
+-	}
++	if (count < 3 || offset + len > LIBRETOUCH_AIC3256_PAGE_SIZE)
++		return -EINVAL;
++
++	ret = libretouch_aic3256_select_page(priv,
++					     reg / LIBRETOUCH_AIC3256_PAGE_SIZE);
++	if (ret < 0)
++		return ret;
+ 
+-	tx[0] = (offset << 1) | 0;	/* reg address, write (R/W=0) */
+-	tx[1] = (u8)val;
+-	return spi_write(priv->spi, tx, 2);
++	priv->tx[0] = (offset << 1) | 0;	/* reg address, write (R/W=0) */
++	memcpy(&priv->tx[1], data + 2, len);
++	return spi_write(priv->spi, priv->tx, 1 + len);
+ }
+ 
+-static int libretouch_aic3256_reg_read(void *context, unsigned int reg,
+-				   unsigned int *val)
++static int libretouch_aic3256_bus_read(void *context, const void *reg_buf,
++				       size_t reg_size, void *val_buf,
++				       size_t val_size)
+ {
+ 	struct libretouch_aic3256_priv *priv = context;
+-	u8 page = reg / LIBRETOUCH_AIC3256_PAGE_SIZE;
++	unsigned int reg = get_unaligned_be16(reg_buf);
+ 	u8 offset = reg % LIBRETOUCH_AIC3256_PAGE_SIZE;
+-	u8 tx, rx;
++	u8 tx;
+ 	int ret;
+ 
+-	if (page != priv->current_page) {
+-		u8 pg[2] = { 0, page };
+-		ret = spi_write(priv->spi, pg, 2);
+-		if (ret < 0)
+-			return ret;
+-		priv->current_page = page;
+-	}
++	if (offset + val_size > LIBRETOUCH_AIC3256_PAGE_SIZE)
++		return -EINVAL;
+ 
+-	tx = (offset << 1) | 1;		/* reg address, read (R/W=1) */
+-	ret = spi_write_then_read(priv->spi, &tx, 1, &rx, 1);
++	ret = libretouch_aic3256_select_page(priv,
++					     reg / LIBRETOUCH_AIC3256_PAGE_SIZE);
+ 	if (ret < 0)
+ 		return ret;
+-	*val = rx;
+-	return 0;
++
++	tx = (offset << 1) | 1;		/* reg address, read (R/W=1) */
++	return spi_write_then_read(priv->spi, &tx, 1, val_buf, val_size);
+ }
+ 
+ static const struct regmap_bus libretouch_aic3256_regmap_bus = {
+-	.reg_write = libretouch_aic3256_reg_write,
+-	.reg_read  = libretouch_aic3256_reg_read,
++	.write = libretouch_aic3256_bus_write,
++	.read = libretouch_aic3256_bus_read,
++	.reg_format_endian_default = REGMAP_ENDIAN_BIG,
++	.val_format_endian_default = REGMAP_ENDIAN_BIG,
+ };
+ 
+ static const struct regmap_config libretouch_aic3256_regmap_config = {
+@@ -597,10 +620,50 @@
+ /* DSP firmware loading                                                */
+ /* ------------------------------------------------------------------ */
+ 
++/* Values for consecutive registers, collected to be written in one go */
++struct libretouch_aic3256_run {
++	unsigned int reg;
++	unsigned int len;
++	u8 val[LIBRETOUCH_AIC3256_PAGE_SIZE];
++};
++
++static int libretouch_aic3256_run_flush(struct libretouch_aic3256_priv *priv,
++					struct libretouch_aic3256_run *run)
++{
++	unsigned int len = run->len;
++
++	if (!len)
++		return 0;
++
++	run->len = 0;
++	return regmap_bulk_write(priv->regmap, run->reg, run->val, len);
++}
++
++static int libretouch_aic3256_run_add(struct libretouch_aic3256_priv *priv,
++				      struct libretouch_aic3256_run *run,
++				      unsigned int reg, u8 val)
++{
++	int ret;
++
++	/* A run ends where the registers skip, and at the end of a page. */
++	if (reg != run->reg + run->len ||
++	    reg % LIBRETOUCH_AIC3256_PAGE_SIZE == 0) {
++		ret = libretouch_aic3256_run_flush(priv, run);
++		if (ret)
++			return ret;
++	}
++
++	if (!run->len)
++		run->reg = reg;
++	run->val[run->len++] = val;
++	return 0;
++}
++
+ static int libretouch_aic3256_load_firmware(struct libretouch_aic3256_priv *priv,
+ 					const char *fw_name)
+ {
+ 	const struct firmware *fw;
++	struct libretouch_aic3256_run run = { };
+ 	const char *p, *end;
+ 	u8 current_page = 0;
+ 	u8 current_reg = 0;
+@@ -630,43 +693,45 @@
+ 		}
+ 
+ 		unsigned int a, b, c;
+-		int n = sscanf(p, " w %x %x %x", &a, &b, &c);
+-
+-		if (n == 3 && a == 0x30) {
+-			/* "w 30 XX YY" — page select + register write */
+-			current_reg = (u8)b;
+-			u8 val = (u8)c;
+ 
++		ret = 0;
++		if (sscanf(p, " w %x %x %x", &a, &b, &c) == 3 && a == 0x30) {
++			/*
++			 * "w 30 XX YY" - register write.  Register 0 selects
++			 * the page, which regmap's bus does when it has to.
++			 */
++			current_reg = b;
+ 			if (current_reg == 0x00)
+-				current_page = val;
+-
+-			if (current_reg == 0xFE) {
+-				/* Delay command */
+-				if (val > 0 && val <= 200)
+-					msleep(val);
+-			} else {
+-				unsigned int log_addr =
++				current_page = c;
++			else
++				ret = libretouch_aic3256_run_add(priv, &run,
+ 					current_page * LIBRETOUCH_AIC3256_PAGE_SIZE
+-					+ current_reg;
+-				regmap_write(priv->regmap, log_addr, val);
+-			}
+-		} else {
+-			/* "> XX" — sequential write to next register */
+-			unsigned int val;
+-			n = sscanf(p, " > %x", &val);
+-			if (n == 1) {
+-				current_reg++;
+-				unsigned int log_addr =
+-					current_page * LIBRETOUCH_AIC3256_PAGE_SIZE
+-					+ current_reg;
+-				regmap_write(priv->regmap, log_addr, (u8)val);
+-			}
++					+ current_reg, c);
++		} else if (sscanf(p, " > %x", &a) == 1) {
++			/* "> XX" - write to the register after the last one */
++			current_reg++;
++			ret = libretouch_aic3256_run_add(priv, &run,
++				current_page * LIBRETOUCH_AIC3256_PAGE_SIZE
++				+ current_reg, a);
++		} else if (sscanf(p, " d %u", &a) == 1) {
++			/* "d N" - the codec needs N ms before it goes on */
++			ret = libretouch_aic3256_run_flush(priv, &run);
++			fsleep(min(a, 200U) * USEC_PER_MSEC);
+ 		}
++		if (ret)
++			break;
+ 
+ 		p = line_end + (nl ? 1 : 0);
+ 	}
+ 
++	if (!ret)
++		ret = libretouch_aic3256_run_flush(priv, &run);
+ 	release_firmware(fw);
++	if (ret) {
++		dev_err(&priv->spi->dev, "Failed to write %s: %d\n", fw_name, ret);
++		return ret;
++	}
++
+ 	dev_dbg(&priv->spi->dev, "loaded DSP firmware %s (%zu bytes)\n",
+ 		fw_name, fw_size);
+ 	return 0;

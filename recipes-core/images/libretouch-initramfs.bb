@@ -50,7 +50,6 @@ PACKAGE_INSTALL = " \
     libretouch-firmware \
     kernel-module-phy-am335x-control \
     kernel-module-phy-am335x \
-    kernel-module-cppi41 \
     kernel-module-musb-hdrc \
     kernel-module-musb-dsps \
     kernel-module-usb-storage \
