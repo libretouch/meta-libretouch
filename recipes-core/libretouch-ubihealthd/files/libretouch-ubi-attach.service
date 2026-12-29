@@ -12,6 +12,3 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/libretouch-ubi-attach attach
 ExecStop=/usr/sbin/libretouch-ubi-attach detach
-
-[Install]
-WantedBy=multi-user.target

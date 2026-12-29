@@ -22,10 +22,21 @@ do_install:append() {
 	# -- 13 forks at coldplug, on raw NAND that never carries one.
 	rm $rules/75-probe_mtd.rules $rules/../mtd_probe
 
-	# pam_systemd_loadkey hands a LUKS passphrase from the kernel keyring to
-	# a desktop login (gdm unlocking the GNOME keyring).  No PAM stack here
-	# names it, and it statically carries enough of systemd to weigh 726 KB.
-	rm ${D}${base_libdir}/security/pam_systemd_loadkey.so
+	# Generators are run one by one before the first unit starts.  These look
+	# for GPT disks, a factory reset, an offline update, a host that offers
+	# ssh over a virtual socket, and debugging options on the kernel command
+	# line, none of which exist here.
+	for generator in debug factory-reset gpt-auto run ssh system-update; do
+		rm -f ${D}${systemd_unitdir}/system-generators/systemd-$generator-generator
+	done
+
+	# Name resolution and time are of no use before the network, which the
+	# second stage of the boot starts.  See the recipe libretouch-boot.
+	for unit in systemd-resolved systemd-timesyncd; do
+		grep -q '^WantedBy=sysinit.target$' ${D}${systemd_system_unitdir}/$unit.service
+		sed -i 's/^WantedBy=sysinit.target$/WantedBy=multi-user.target/' \
+			${D}${systemd_system_unitdir}/$unit.service
+	done
 
 	install -d ${D}${systemd_system_unitdir}/systemd-udev-trigger.service.d
 	install -m 0644 ${UNPACKDIR}/libretouch-coldplug.conf \
@@ -43,3 +54,12 @@ FILES:udev += "${systemd_system_unitdir}/systemd-udev-trigger.service.d"
 # cache built at rootfs time, and glibc searches /usr/lib for anything missing
 # from it.
 PACKAGECONFIG:remove = "vconsole ldconfig"
+
+# logind, userdb, nss, utmp: sessions, seats and the lookup of users that are
+# in no file.  Nobody logs in here but root on the serial port or by ssh, and
+# all users are in /etc/passwd.  Together they cost seconds at boot and two
+# running daemons.
+#
+# backlight: saves the display's brightness across boots, which
+# libretouch-ctrl sets anyway.  hibernate: there is no swap to write to.
+PACKAGECONFIG:remove = "logind userdb nss utmp backlight hibernate"

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# WirePlumber names the card, and with it the sink batahola links to
+# (alsa_output.platform-sound...), after the path of the device.  Usually the
+# rules for seats look that up, but they belong to logind, which is not here.
+SUBSYSTEM=="sound", KERNEL=="card*", ENV{ID_PATH}=="", IMPORT{builtin}="path_id"

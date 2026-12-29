@@ -13,6 +13,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = " \
     file://ubihealthd@.service \
     file://libretouch-ubi-attach.service \
+    file://libretouch-ubi-attach.timer \
     file://libretouch-ubi-attach \
     file://99-libretouch-ubi-scrub.rules \
 "
@@ -24,7 +25,9 @@ inherit systemd
 # Only the attach helper is enabled here.  The scrubbers are template instances
 # pulled in by udev once a device exists, so there is nothing static to enable
 # for them and nothing left running on a machine that attaches none.
-SYSTEMD_SERVICE:${PN} = "libretouch-ubi-attach.service"
+# The attach helper waits for its timer: it scans a whole slot, which would
+# only slow the boot down.
+SYSTEMD_SERVICE:${PN} = "libretouch-ubi-attach.timer"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 # ubihealthd, ubiattach and ubidetach all live in mtd-utils-ubifs.  ubihealthd
@@ -38,6 +41,8 @@ do_install() {
         ${D}${systemd_system_unitdir}/ubihealthd@.service
     install -m 0644 ${UNPACKDIR}/libretouch-ubi-attach.service \
         ${D}${systemd_system_unitdir}/libretouch-ubi-attach.service
+    install -m 0644 ${UNPACKDIR}/libretouch-ubi-attach.timer \
+        ${D}${systemd_system_unitdir}/libretouch-ubi-attach.timer
 
     install -d ${D}${sbindir}
     install -m 0755 ${UNPACKDIR}/libretouch-ubi-attach \
@@ -53,6 +58,7 @@ do_install() {
 FILES:${PN} = " \
     ${systemd_system_unitdir}/ubihealthd@.service \
     ${systemd_system_unitdir}/libretouch-ubi-attach.service \
+    ${systemd_system_unitdir}/libretouch-ubi-attach.timer \
     ${sbindir}/libretouch-ubi-attach \
     ${nonarch_base_libdir}/udev/rules.d/99-libretouch-ubi-scrub.rules \
 "

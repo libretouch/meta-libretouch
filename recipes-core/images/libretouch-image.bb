@@ -232,6 +232,10 @@ install_boot_dtbs() {
     done
 }
 
+# Playback, keys and display first, the rest of multi-user.target after them.
+IMAGE_INSTALL += "libretouch-boot"
+SYSTEMD_DEFAULT_TARGET = "libretouch-first-stage.target"
+
 # Committing a boot slot is only meaningful for a system installed into the
 # device's Ping/Pong NAND layout. The USB and netboot machines run from ext4
 # or NFS and have no slot to commit, and shipping a NAND writer on a

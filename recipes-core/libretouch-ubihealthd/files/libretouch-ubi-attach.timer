@@ -1,0 +1,8 @@
+[Unit]
+Description=Attach the other NAND root filesystem slots once the boot is over
+
+[Timer]
+OnBootSec=3min
+
+[Install]
+WantedBy=timers.target

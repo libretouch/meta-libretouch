@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The devices systemd-udev-trigger.service leaves for later, see its drop-in
+# libretouch-coldplug.conf.  The radios and the network come first.
+#
+# The last line takes whatever is left and can be used by some rule or unit:
+# "--attr-nomatch=driver" skips the devices that have their driver already,
+# and the subsystems named have no node, module or rule, or were done in the
+# first stage.
+[Unit]
+Description=Coldplug of the devices the first stage does without
+After=systemd-udevd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=udevadm trigger --type=devices --action=add --subsystem-match=serial --subsystem-match=mmc --subsystem-match=net --subsystem-match=ubi
+ExecStart=udevadm trigger --type=devices --action=add --sysname-match=48060000.mmc --sysname-match=47400000.*
+ExecStart=udevadm trigger --type=devices --action=add --prioritized-subsystem=net --attr-nomatch=driver \
+    --subsystem-nomatch=dma --subsystem-nomatch=devlink --subsystem-nomatch=mtd \
+    --subsystem-nomatch=nvmem --subsystem-nomatch=regulator --subsystem-nomatch=wakeup \
+    --subsystem-nomatch=mem --subsystem-nomatch=genpd_provider --subsystem-nomatch=dma_heap \
+    --subsystem-nomatch=event_source --subsystem-nomatch=bdi --subsystem-nomatch=faux \
+    --subsystem-nomatch=clockevents --subsystem-nomatch=clocksource --subsystem-nomatch=serial-base \
+    --subsystem-nomatch=mdio_bus --subsystem-nomatch=workqueue --subsystem-nomatch=sound \
+    --subsystem-nomatch=input --subsystem-nomatch=gpio --subsystem-nomatch=drm \
+    --subsystem-nomatch=backlight --subsystem-nomatch=leds --subsystem-nomatch=tty
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Start everything else
+# Also when one of the two failed: the network is needed to find out why.
+After=batahola.service libretouch-ctrl.service
+
+[Service]
+Type=oneshot
+ExecStart=systemctl --no-block start multi-user.target

@@ -16,6 +16,7 @@ SRC_URI = "file://asound.conf \
            file://40-libretouch-routing.toml \
            file://10-libretouch-wireplumber-state.conf \
            file://aux.toml \
+           file://71-libretouch-sound.rules \
            file://ucm2/libretouch/libretouch.conf \
            file://ucm2/libretouch/HiFi.conf \
 "
@@ -35,6 +36,11 @@ do_install() {
     install -d ${D}${datadir}/alsa/ucm2/conf.d/libretouch
     ln -sf ../../libretouch/libretouch.conf \
         ${D}${datadir}/alsa/ucm2/conf.d/libretouch/libretouch.conf
+
+    # Gives the card the name WirePlumber and Batahola know it by.
+    install -d ${D}${nonarch_base_libdir}/udev/rules.d
+    install -m 0644 ${UNPACKDIR}/71-libretouch-sound.rules \
+        ${D}${nonarch_base_libdir}/udev/rules.d/71-libretouch-sound.rules
 
     install -d ${D}${sysconfdir}
     install -m 0644 ${UNPACKDIR}/asound.conf ${D}${sysconfdir}/asound.conf
@@ -104,6 +110,7 @@ FILES:${PN} = " \
     ${systemd_system_unitdir}/wireplumber.service.d/10-libretouch-state.conf \
     ${datadir}/alsa/ucm2/libretouch \
     ${datadir}/alsa/ucm2/conf.d/libretouch \
+    ${nonarch_base_libdir}/udev/rules.d/71-libretouch-sound.rules \
 "
 
 # UCM describes the board, not a preference, so it ships under ${datadir}

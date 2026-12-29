@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# What makes the box a speaker: playback, keys and display.
+#
+# This is the default target.  On a single 600 MHz core the order of the boot
+# decides when the speaker can be used, so these get the processor to
+# themselves, and libretouch-second-stage.service then starts
+# multi-user.target, with everything else in it.
+#
+# Two transactions rather than After= on every other service: systemd stops
+# units in the reverse of their start order, and the network, bluetoothd and
+# the plugins have to outlive the playback daemon's final fade-out.  An order
+# between units only applies while both are being started, so theirs stays as
+# it is, and still counts when they are stopped.
+[Unit]
+Description=Playback, keys and display
+Requires=basic.target
+After=basic.target
+Wants=batahola.service libretouch-ctrl.service libretouch-second-stage.service
+Conflicts=rescue.service rescue.target
+After=rescue.service rescue.target
+AllowIsolate=yes
