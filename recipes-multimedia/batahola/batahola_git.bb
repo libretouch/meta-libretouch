@@ -151,6 +151,12 @@ do_install() {
     install -m 0644 ${S}/config/batahola.toml \
         ${D}${sysconfdir}/batahola/config.toml
 
+    # The stream client reads the root certificates when it starts, and by
+    # default file by file from /etc/ssl/certs: 240 of them, 8 seconds at boot.
+    # The same certificates in one file take a fraction of that.
+    echo 'SSL_CERT_FILE=${sysconfdir}/ssl/certs/ca-certificates.crt' \
+        > ${D}${sysconfdir}/batahola/plugins.d/http_stream.env
+
     # The CLI reads the same BATAHOLA_BUS_ADDRESS as the daemon and defaults to
     # the session bus too, so without this `batahola status` over ssh fails the
     # same confusing way the daemon did.  Only reaches login shells -- `ssh
