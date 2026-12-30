@@ -8,6 +8,7 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 SRC_URI += " \
     file://0001-obexd-build-only-the-client-for-cover-art.patch \
     file://0002-player-offer-ObexPort-without-experimental-mode.patch \
+    file://0003-obexd-receive-packets-that-fit-one-L2CAP-PDU.patch \
 "
 PACKAGECONFIG[obex-profiles] = "--enable-obex,--disable-obex"
 
