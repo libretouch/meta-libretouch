@@ -22,6 +22,7 @@ SRC_URI += " \
     file://0019-ASoC-aic3256-publish-the-playback-volume-dB-scale.patch \
     file://0020-ASoC-libretouch-let-mute-settle-before-resetting-the-converters.patch \
     file://0021-ASoC-aic3256-write-consecutive-registers-in-one-go.patch \
+    file://0022-Bluetooth-hci_ll-load-the-firmware-at-the-operational.patch \
 "
 # Kernel configuration for the libretouch machines is declared by the machine
 # confs: one shared baseline (LIBRETOUCH_KERNEL_DEFCONFIG) plus whatever

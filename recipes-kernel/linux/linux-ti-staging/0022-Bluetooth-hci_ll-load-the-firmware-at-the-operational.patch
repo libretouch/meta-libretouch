@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 30 Dec 2026 00:15:00 +0000
+Subject: [PATCH] Bluetooth: hci_ll: load the firmware at the operational speed
+
+The driver switched to the operational speed only after the download, so the
+63 kB for a WL1835 took 5.5 seconds at 115200 baud.
+
+Bluetooth and Wi-Fi are one chip here: when Wi-Fi starts its firmware during
+the download, the last commands of the download may stay without an answer,
+and the driver starts over after a timeout. The shorter the download, the
+less likely that is.
+
+Switch right after reading the version, before the download, and go back to
+the initial speed for every further attempt.
+
+Upstream-Status: Pending
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+---
+diff --git a/drivers/bluetooth/hci_ll.c b/drivers/bluetooth/hci_ll.c
+index c4584f4..49e4ed7 100644
+--- a/drivers/bluetooth/hci_ll.c
++++ b/drivers/bluetooth/hci_ll.c
+@@ -489,11 +489,7 @@ static int send_command_from_firmware(struct ll_device *lldev,
+ 	struct sk_buff *skb;
+ 
+ 	if (cmd->opcode == HCI_VS_UPDATE_UART_HCI_BAUDRATE) {
+-		/* ignore remote change
+-		 * baud rate HCI VS command
+-		 */
+-		bt_dev_warn(lldev->hu.hdev,
+-			    "change remote baud rate command in firmware");
++		/* Done already, see download_firmware() */
+ 		return 0;
+ 	}
+ 	if (cmd->prefix != 1)
+@@ -509,6 +505,32 @@ static int send_command_from_firmware(struct ll_device *lldev,
+ 	return 0;
+ }
+ 
++/* Switch both ends to the operational speed, if any. When the controller does
++ * not follow, both stay at the initial speed, which works, too.
++ */
++static void ll_set_oper_speed(struct hci_uart *hu)
++{
++	struct sk_buff *skb;
++	__le32 speed_le;
++	u32 speed;
++
++	if (hu->oper_speed)
++		speed = hu->oper_speed;
++	else if (hu->proto->oper_speed)
++		speed = hu->proto->oper_speed;
++	else
++		return;
++
++	speed_le = cpu_to_le32(speed);
++	skb = __hci_cmd_sync(hu->hdev, HCI_VS_UPDATE_UART_HCI_BAUDRATE,
++			     sizeof(speed_le), &speed_le, HCI_INIT_TIMEOUT);
++	if (IS_ERR(skb))
++		return;
++
++	kfree_skb(skb);
++	serdev_device_set_baudrate(hu->serdev, speed);
++}
++
+ /*
+  * download_firmware -
+  *	internal function which parses through the .bts firmware
+@@ -527,6 +549,12 @@ static int download_firmware(struct ll_device *lldev)
+ 	if (version < 0)
+ 		return version;
+ 
++	/* The firmware is about 60 kB, which takes seconds at the initial
++	 * speed. Not before the version: right after its reset, the controller
++	 * may miss the change of speed.
++	 */
++	ll_set_oper_speed(&lldev->hu);
++
+ 	chip = (version & 0x7C00) >> 10;
+ 	min_ver = (version & 0x007F);
+ 	maj_ver = (version & 0x0380) >> 7;
+@@ -612,7 +640,6 @@ static int ll_setup(struct hci_uart *hu)
+ 	int err, retry = 3;
+ 	struct ll_device *lldev;
+ 	struct serdev_device *serdev = hu->serdev;
+-	u32 speed;
+ 
+ 	if (!serdev)
+ 		return 0;
+@@ -624,9 +651,11 @@ static int ll_setup(struct hci_uart *hu)
+ 	serdev_device_set_flow_control(serdev, true);
+ 
+ 	do {
+-		/* Reset the Bluetooth device */
++		/* Reset the Bluetooth device, which also resets its speed */
+ 		gpiod_set_value_cansleep(lldev->enable_gpio, 0);
+ 		msleep(5);
++		serdev_device_set_baudrate(serdev, hu->init_speed ?:
++					   hu->proto->init_speed);
+ 		gpiod_set_value_cansleep(lldev->enable_gpio, 1);
+ 		mdelay(100);
+ 		err = serdev_device_wait_for_cts(serdev, true, 200);
+@@ -658,27 +687,6 @@ static int ll_setup(struct hci_uart *hu)
+ 			hci_set_quirk(hu->hdev, HCI_QUIRK_INVALID_BDADDR);
+ 	}
+ 
+-	/* Operational speed if any */
+-	if (hu->oper_speed)
+-		speed = hu->oper_speed;
+-	else if (hu->proto->oper_speed)
+-		speed = hu->proto->oper_speed;
+-	else
+-		speed = 0;
+-
+-	if (speed) {
+-		__le32 speed_le = cpu_to_le32(speed);
+-		struct sk_buff *skb;
+-
+-		skb = __hci_cmd_sync(hu->hdev, HCI_VS_UPDATE_UART_HCI_BAUDRATE,
+-				     sizeof(speed_le), &speed_le,
+-				     HCI_INIT_TIMEOUT);
+-		if (!IS_ERR(skb)) {
+-			kfree_skb(skb);
+-			serdev_device_set_baudrate(serdev, speed);
+-		}
+-	}
+-
+ 	return 0;
+ }
+ 
