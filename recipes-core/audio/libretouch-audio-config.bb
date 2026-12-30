@@ -8,6 +8,7 @@ SRC_URI = "file://asound.conf \
            file://libretouch-audio.conf \
            file://10-libretouch-rate.conf \
            file://10-libretouch-features.conf \
+           file://10-libretouch-pipewire-features.conf \
            file://20-libretouch-alsa.conf \
            file://10-libretouch-rate.toml \
            file://20-libretouch-volume.toml \
@@ -55,6 +56,8 @@ do_install() {
     install -d ${D}${sysconfdir}/pipewire/pipewire.conf.d
     install -m 0644 ${UNPACKDIR}/10-libretouch-rate.conf \
         ${D}${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf
+    install -m 0644 ${UNPACKDIR}/10-libretouch-pipewire-features.conf \
+        ${D}${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-features.conf
     # The bass setting's filter, and Batahola pointed through it.
     install -m 0644 ${UNPACKDIR}/30-libretouch-bass.conf \
         ${D}${sysconfdir}/pipewire/pipewire.conf.d/30-libretouch-bass.conf
@@ -98,6 +101,7 @@ do_install() {
 FILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
+    ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-features.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/30-libretouch-bass.conf \
     ${sysconfdir}/wireplumber/wireplumber.conf.d/10-libretouch-features.conf \
@@ -119,6 +123,7 @@ FILES:${PN} = " \
 CONFFILES:${PN} = " \
     ${sysconfdir}/asound.conf \
     ${sysconfdir}/modules-load.d/libretouch-audio.conf \
+    ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-features.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/10-libretouch-rate.conf \
     ${sysconfdir}/pipewire/pipewire.conf.d/30-libretouch-bass.conf \
     ${sysconfdir}/wireplumber/wireplumber.conf.d/10-libretouch-features.conf \
