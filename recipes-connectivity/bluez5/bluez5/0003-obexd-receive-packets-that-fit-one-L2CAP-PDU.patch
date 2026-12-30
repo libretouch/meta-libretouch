@@ -1,0 +1,35 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] obexd: receive packets that fit one L2CAP PDU
+
+A phone sends a cover in OBEX packets of 1024 bytes. The kernel takes PDUs of
+about 1010 bytes, so each of them came as a long PDU and one of 15 bytes, and
+next to an audio stream the tiny one waits for its turn like any other.
+
+Ask for packets that fit one PDU.
+
+Upstream-Status: Pending
+---
+--- a/obexd/client/bluetooth.c	2026-12-30 19:29:21.263190846 +0000
++++ b/obexd/client/bluetooth.c	2026-12-30 19:29:21.277415951 +0000
+@@ -32,6 +32,12 @@
+ 
+ #define BT_RX_MTU 32767
+ #define BT_TX_MTU 32767
++/*
++ * What a device sends in one OBEX packet should fit one L2CAP PDU. The kernel
++ * takes what fits an ACL packet of the controller, about 1010 bytes; phones
++ * send covers in packets of 1024 otherwise, each in a long PDU and a tiny one.
++ */
++#define BT_RX_PACKET 1000
+ 
+ #define OBC_BT_ERROR obc_bt_error_quark()
+ 
+@@ -453,7 +459,7 @@
+ 		*tx_mtu = omtu;
+ 
+ 	if (rx_mtu)
+-		*rx_mtu = imtu;
++		*rx_mtu = MIN(imtu, BT_RX_PACKET);
+ 
+ 	return 0;
+ }
