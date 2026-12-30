@@ -1,0 +1,38 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] bluez5: aptx: get back in step after a lost packet
+
+An aptX stream carries a sync bit in every eighth codeword. aptx_decode()
+stops at the first mismatch and leaves finding the right place again to its
+caller, who did not. A phone was seen to send 164 codewords per packet, which
+is not a multiple of eight: after an odd number of packets lost, or missed at
+the start, each packet gave 12 to 28 frames instead of 656, heard as silence
+with bursts of noise until the stream was started again.
+
+Use aptx_decode_sync(), which looks for the right place itself. With a
+recorded stream, it is back within one or two packets.
+
+Upstream-Status: Pending
+---
+--- a/spa/plugins/bluez5/a2dp-codec-aptx.c	2026-12-30 09:35:49.106078295 +0000
++++ b/spa/plugins/bluez5/a2dp-codec-aptx.c	2026-12-30 09:35:49.120316430 +0000
+@@ -444,12 +444,15 @@
+ 		size_t *dst_out)
+ {
+ 	struct impl *this = data;
+-	int res;
++	size_t dropped;
++	int synced;
+ 
+-	res = aptx_decode(this->aptx, src, src_size,
+-			dst, dst_size, dst_out);
+-
+-	return res;
++	/* Every eighth codeword carries a sync bit, and a packet need not hold a
++	 * multiple of eight. So a lost packet can put us out of step, and
++	 * aptx_decode() stops at each mismatch without ever getting back.
++	 */
++	return aptx_decode_sync(this->aptx, src, src_size,
++			dst, dst_size, dst_out, &synced, &dropped);
+ }
+ 
+ static void codec_get_delay(void *data, uint32_t *encoder, uint32_t *decoder)
