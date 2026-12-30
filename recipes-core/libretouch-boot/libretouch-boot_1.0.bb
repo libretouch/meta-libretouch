@@ -9,6 +9,8 @@ SRC_URI = " \
     file://libretouch-first-stage.target \
     file://libretouch-second-stage.service \
     file://libretouch-coldplug.service \
+    file://libretouch-http-order.conf \
+    file://libretouch-after-web.conf \
 "
 
 S = "${UNPACKDIR}"
@@ -25,6 +27,15 @@ do_install() {
         ${UNPACKDIR}/libretouch-second-stage.service \
         ${UNPACKDIR}/libretouch-coldplug.service \
         ${D}${systemd_system_unitdir}/
+
+    # The order of the second stage: the wired network, the web page, and
+    # then the rest, which takes the processor for some ten seconds.
+    install -D -m 0644 ${UNPACKDIR}/libretouch-http-order.conf \
+        ${D}${systemd_system_unitdir}/libretouch-http.service.d/libretouch-order.conf
+    for unit in libretouch-coldplug systemd-resolved systemd-timesyncd; do
+        install -D -m 0644 ${UNPACKDIR}/libretouch-after-web.conf \
+            ${D}${systemd_system_unitdir}/$unit.service.d/libretouch-order.conf
+    done
 }
 
 FILES:${PN} = "${systemd_system_unitdir}"

@@ -193,6 +193,8 @@ do_install() {
         ${D}${bindir}/libretouch-http
     install -m 0644 ${S}/packaging/systemd/libretouch-http.service \
         ${D}${systemd_system_unitdir}/libretouch-http.service
+    install -m 0644 ${S}/packaging/systemd/libretouch-http-takeover.service \
+        ${D}${systemd_system_unitdir}/libretouch-http-takeover.service
     install -m 0644 ${S}/packaging/systemd/libretouch-http.socket \
         ${D}${systemd_system_unitdir}/libretouch-http.socket
     install -d ${D}${sysconfdir}/libretouch-http
@@ -252,6 +254,7 @@ RDEPENDS:libretouch-displayd = "libretouch-boot-splash-image"
 FILES:libretouch-http = " \
     ${bindir}/libretouch-http \
     ${systemd_system_unitdir}/libretouch-http.service \
+    ${systemd_system_unitdir}/libretouch-http-takeover.service \
     ${systemd_system_unitdir}/libretouch-http.socket \
     ${systemd_unitdir}/dnssd \
     ${systemd_unitdir}/resolved.conf.d \
