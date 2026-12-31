@@ -52,8 +52,8 @@ inherit cargo rust-licenses systemd useradd
 
 # Compiled in: the display fonts, and the logos of the sources.
 RUST_LICENSES_EXTRA = " \
-    Dosis=crates/libretouch-ctrl-daemon/fonts/LICENSE.dosis \
-    Helvetica=crates/libretouch-ctrl-daemon/fonts/LICENSE.helvetica \
+    Dosis=crates/libretouch-panel/fonts/LICENSE.dosis \
+    Helvetica=crates/libretouch-panel/fonts/LICENSE.helvetica \
     Material-Design-Icons=spdx:Apache-2.0 \
 "
 
@@ -239,17 +239,6 @@ FILES:libretouch-displayd = " \
     ${datadir}/dbus-1/system.d/org.libretouch.Display.conf \
     ${docdir}/libretouch/display-server.md \
 "
-
-# The boot animation asset, not the LVGL player: the server decodes the GIF
-# itself.  A missing file is survivable -- the server starts with the panel
-# off and waits for a client -- but a device with no boot splash looks broken.
-#
-# It is installed on machines without an OLED too, and is meant to be: one
-# image serves every device, and the server exits 0 when it finds no panel
-# rather than restarting against hardware that will never appear.  The asset
-# is a few kB, so carrying it there is cheaper than a machine-conditional
-# package set.  See display-server.md, "Devices without a display".
-RDEPENDS:libretouch-displayd = "libretouch-boot-splash-image"
 
 FILES:libretouch-http = " \
     ${bindir}/libretouch-http \

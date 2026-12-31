@@ -10,12 +10,8 @@ SRC_URI = " \
 
 DEPENDS = "lvgl libdrm"
 
-# The artwork is packaged separately from the player.  libretouch-displayd
-# decodes the GIF itself and needs only the asset; without this split it would
-# have to depend on an LVGL/DRM player it never runs, which also drags lvgl
-# into an image that otherwise has no use for it.
-PACKAGE_BEFORE_PN = "libretouch-boot-splash-image"
-FILES:libretouch-boot-splash-image = "${datadir}/libretouch/boot-splash.gif"
+# The animation to try it with.
+FILES:${PN} += "${datadir}/libretouch/libretouch.gif"
 
 inherit pkgconfig
 
@@ -37,7 +33,7 @@ do_install() {
 
     install -d ${D}${datadir}/libretouch
     install -m 0644 ${UNPACKDIR}/libretouch.gif \
-        ${D}${datadir}/libretouch/boot-splash.gif
+        ${D}${datadir}/libretouch/libretouch.gif
 }
 
 COMPATIBLE_MACHINE = "^libretouch-"

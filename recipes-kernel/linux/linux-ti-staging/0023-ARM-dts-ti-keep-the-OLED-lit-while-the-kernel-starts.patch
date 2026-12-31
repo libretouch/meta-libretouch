@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Wed, 30 Dec 2026 23:00:00 +0000
+Subject: [PATCH] ARM: dts: ti: keep the OLED lit while the kernel starts
+
+The reset of the GPIO module turned all its lines into inputs until their
+drivers came up. That cut the power of the OLED, so the image of the
+bootloader disappeared for a moment.
+
+Upstream-Status: Pending
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+---
+diff --git a/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
+index e3e8bee..a510be7 100644
+--- a/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
++++ b/arch/arm/boot/dts/ti/omap/spotty-mojo-common.dtsi
+@@ -215,6 +215,8 @@
+ };
+ 
+ &gpio2 {
++	/* The bootloader's image needs the power and reset lines of the OLED. */
++	ti,no-reset-on-init;
+ 	gpio-line-names =
+ 		"",
+ 		"microbdet", /* 65, gpio2_1 */

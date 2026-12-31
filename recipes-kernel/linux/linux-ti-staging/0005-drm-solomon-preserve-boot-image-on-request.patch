@@ -3,19 +3,23 @@ From: Bernhard Seibold <mail@bernhard-seibold.de>
 Date: Fri, 31 Jul 2026 06:49:25 +0000
 Subject: [PATCH] drm/solomon: preserve boot image on request
 
-Upstream-Status: Pending
----
- .../devicetree/bindings/display/solomon,ssd-common.yaml     | 6 ++++++
- arch/arm/boot/dts/ti/omap/spotty-sm2.dts                    | 3 +++
- drivers/gpu/drm/solomon/ssd130x.c                           | 5 ++++-
- drivers/gpu/drm/solomon/ssd130x.h                           | 1 +
- 4 files changed, 14 insertions(+), 1 deletion(-)
+With solomon,keep-boot-image, the image of the firmware stays on the panel
+until the display is first enabled. The panel is not touched during probe, and
+it is then set up without a reset, so it does not turn dark before the first
+frame.
 
+Whether the firmware has used the panel shows in the reset line: it is only
+driven then. Otherwise the panel is reset as usual.
+
+Upstream-Status: Pending
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
 diff --git a/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml b/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
-index 3e6998481a75..a82991ea7d3c 100644
+index 3e69984..0efbdee 100644
 --- a/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
 +++ b/Documentation/devicetree/bindings/display/solomon,ssd-common.yaml
-@@ -36,6 +36,12 @@ properties:
+@@ -36,6 +36,13 @@ properties:
        Width in pixel of the screen driven by the controller.
        The default value is controller-dependent.
  
@@ -23,7 +27,8 @@ index 3e6998481a75..a82991ea7d3c 100644
 +    type: boolean
 +    description:
 +      Leave the display state established by firmware untouched during probe.
-+      The driver initializes the display normally when it is first enabled.
++      If the firmware has enabled the display, the driver sets it up without
++      a reset when it is first enabled, so that it does not turn dark.
 +
  allOf:
    - $ref: /schemas/spi/spi-peripheral-props.yaml#
@@ -50,10 +55,26 @@ index cf55756337b4..1ddfb7154325 100644
  		/*
  		 * The mainline ssd130x DRM driver's ssd132x_init() previously ignored
 diff --git a/drivers/gpu/drm/solomon/ssd130x.c b/drivers/gpu/drm/solomon/ssd130x.c
-index efbd98b8d63c..7e8958460a31 100644
+index efbd98b..abe6131 100644
 --- a/drivers/gpu/drm/solomon/ssd130x.c
 +++ b/drivers/gpu/drm/solomon/ssd130x.c
-@@ -1886,6 +1886,8 @@ static void ssd130x_parse_properties(struct ssd130x_device *ssd130x)
+@@ -379,6 +379,15 @@ static int ssd130x_power_on(struct ssd130x_device *ssd130x)
+ 	struct device *dev = ssd130x->dev;
+ 	int ret;
+ 
++	/*
++	 * The firmware has powered the panel and shows an image. A reset would
++	 * turn it dark for a moment.
++	 */
++	if (ssd130x->boot_image_shown) {
++		ssd130x->boot_image_shown = 0;
++		return regulator_enable(ssd130x->vcc_reg);
++	}
++
+ 	/*
+ 	 * Follow the SSD1327-style power-on sequencing from the datasheet:
+ 	 * assert reset first, keep it low for at least 100 us, then enable the
+@@ -1886,6 +1895,8 @@ static void ssd130x_parse_properties(struct ssd130x_device *ssd130x)
  	ssd130x->com_seq = device_property_read_bool(dev, "solomon,com-seq");
  	ssd130x->com_lrremap = device_property_read_bool(dev, "solomon,com-lrremap");
  	ssd130x->com_invdir = device_property_read_bool(dev, "solomon,com-invdir");
@@ -62,7 +83,37 @@ index efbd98b8d63c..7e8958460a31 100644
  	ssd130x->area_color_enable =
  		device_property_read_bool(dev, "solomon,area-color-enable");
  	ssd130x->low_power = device_property_read_bool(dev, "solomon,low-power");
-@@ -2052,7 +2054,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
+@@ -2010,12 +2021,28 @@ static int ssd130x_init_modeset(struct ssd130x_device *ssd130x)
+ static int ssd130x_get_resources(struct ssd130x_device *ssd130x)
+ {
+ 	struct device *dev = ssd130x->dev;
++	int ret;
+ 
+-	ssd130x->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
++	ssd130x->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_ASIS);
+ 	if (IS_ERR(ssd130x->reset))
+ 		return dev_err_probe(dev, PTR_ERR(ssd130x->reset),
+ 				     "Failed to get reset gpio\n");
+ 
++	if (ssd130x->reset) {
++		/* Only firmware that uses the panel drives the line. */
++		ssd130x->boot_image_shown = ssd130x->keep_boot_image &&
++			!ssd130x->device_info->need_pwm &&
++			!gpiod_get_direction(ssd130x->reset) &&
++			!gpiod_get_value_cansleep(ssd130x->reset);
++
++		ret = gpiod_direction_output(ssd130x->reset, 0);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "Failed to set reset gpio\n");
++	}
++	dev_info(dev, "%s boot image\n",
++		 ssd130x->boot_image_shown ? "Keeping the" : "No");
++
+ 	ssd130x->vcc_reg = devm_regulator_get(dev, "vcc");
+ 	if (IS_ERR(ssd130x->vcc_reg))
+ 		return dev_err_probe(dev, PTR_ERR(ssd130x->vcc_reg),
+@@ -2052,7 +2079,8 @@ struct ssd130x_device *ssd130x_probe(struct device *dev, struct regmap *regmap)
  	if (ret)
  		return ERR_PTR(ret);
  
@@ -73,14 +124,15 @@ index efbd98b8d63c..7e8958460a31 100644
  	bl = devm_backlight_device_register(dev, dev_name(dev), dev, ssd130x,
  					    &ssd130xfb_bl_ops, NULL);
 diff --git a/drivers/gpu/drm/solomon/ssd130x.h b/drivers/gpu/drm/solomon/ssd130x.h
-index a4554018bb2a..6b26c22ee84d 100644
+index a455401..cb38569 100644
 --- a/drivers/gpu/drm/solomon/ssd130x.h
 +++ b/drivers/gpu/drm/solomon/ssd130x.h
-@@ -78,6 +78,7 @@ struct ssd130x_device {
+@@ -78,6 +78,8 @@ struct ssd130x_device {
  	unsigned com_lrremap : 1;
  	unsigned com_seq : 1;
  	unsigned lookup_table_set : 1;
 +	unsigned keep_boot_image : 1;
++	unsigned boot_image_shown : 1;
  	unsigned low_power : 1;
  	unsigned seg_remap : 1;
  	u32 com_offset;

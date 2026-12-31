@@ -55,9 +55,7 @@ LIBRETOUCH_DEBUG_TOOLS = " \
 LIBRETOUCH_DEBUG_TOOLS += " pipewire-tools"
 
 # The LVGL GIF player is a bring-up tool for poking the panel by hand; nothing
-# starts it, and libretouch-displayd plays the boot animation itself from the
-# same artwork.  Dropping this line also drops lvgl, worth ~2 MB, once the
-# display server is trusted on hardware.
+# starts it.  Dropping this line also drops lvgl, worth ~2 MB.
 LIBRETOUCH_DEBUG_TOOLS += " lvgl libretouch-gif-player"
 
 # Package management is useful on the USB and netboot development roots and
