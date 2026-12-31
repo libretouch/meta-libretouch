@@ -54,3 +54,6 @@ PACKAGECONFIG:remove = " \
     raop \
     webrtc-echo-cancelling \
 "
+
+# The image names the modules and plugins it needs; see libretouch-image.bb.
+RRECOMMENDS:${PN}:remove:class-target = "pipewire-modules-meta pipewire-spa-plugins-meta"

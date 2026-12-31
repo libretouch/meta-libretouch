@@ -174,14 +174,46 @@ IMAGE_INSTALL += " kernel-modules"
 # so anything listed there is absent from the image that actually ships.
 #
 # PipeWire is named explicitly rather than left to Batahola's RDEPENDS so the
-# module set is visible here.  The two -meta packages pull in every SPA plugin
-# and module, which is more than this device needs -- deliberate for bring-up,
-# where a missing module looks like a hardware fault.  Trim them to the ALSA
-# and Bluetooth plugins once the graph is known good.
+# module set is visible here.  It is what the configuration loads: ALSA,
+# Bluetooth and the filter graph.  Network audio, the PulseAudio server and
+# video stay out; the pipewire bbappend keeps its recommendations from
+# bringing them back.
 IMAGE_INSTALL += " \
 	pipewire \
-	pipewire-spa-plugins-meta \
-	pipewire-modules-meta \
+	pipewire-modules-access \
+	pipewire-modules-adapter \
+	pipewire-modules-client-device \
+	pipewire-modules-client-node \
+	pipewire-modules-filter-chain \
+	pipewire-modules-link-factory \
+	pipewire-modules-metadata \
+	pipewire-modules-profiler \
+	pipewire-modules-protocol-native \
+	pipewire-modules-rt \
+	pipewire-modules-session-manager \
+	pipewire-modules-spa-device-factory \
+	pipewire-modules-spa-node-factory \
+	pipewire-spa-plugins-alsa \
+	pipewire-spa-plugins-audioconvert \
+	pipewire-spa-plugins-audiomixer \
+	pipewire-spa-plugins-bluez5 \
+	pipewire-spa-plugins-codec-bluez5-aac \
+	pipewire-spa-plugins-codec-bluez5-aptx \
+	pipewire-spa-plugins-codec-bluez5-faststream \
+	pipewire-spa-plugins-codec-bluez5-g722 \
+	pipewire-spa-plugins-codec-bluez5-hfp-cvsd \
+	pipewire-spa-plugins-codec-bluez5-hfp-lc3-a127 \
+	pipewire-spa-plugins-codec-bluez5-hfp-lc3-swb \
+	pipewire-spa-plugins-codec-bluez5-hfp-msbc \
+	pipewire-spa-plugins-codec-bluez5-lc3 \
+	pipewire-spa-plugins-codec-bluez5-opus \
+	pipewire-spa-plugins-codec-bluez5-opus-g \
+	pipewire-spa-plugins-codec-bluez5-sbc \
+	pipewire-spa-plugins-dbus \
+	pipewire-spa-plugins-filter-graph \
+	pipewire-spa-plugins-filter-graph-plugin-builtin \
+	pipewire-spa-plugins-journal \
+	pipewire-spa-plugins-support \
 	wireplumber \
 	batahola \
 	batahola-plugin-aux \
