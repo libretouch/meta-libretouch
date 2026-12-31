@@ -257,6 +257,8 @@ do_rootfs[depends] += "${LIBRETOUCH_ROOTFS_DEPENDS}"
 ROOTFS_POSTPROCESS_COMMAND:append:libretouch-nand = " install_boot_dtbs;"
 install_boot_dtbs() {
     install -d ${IMAGE_ROOTFS}/boot
+    # The same trees under the names of the kernel, which nothing asks for.
+    rm -rf ${IMAGE_ROOTFS}/boot/dtb
     for pair in ${LIBRETOUCH_BOOT_DTBS}; do
         src=`echo $pair | cut -d: -f1`
         dst=`echo $pair | cut -d: -f2`
