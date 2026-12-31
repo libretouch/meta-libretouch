@@ -145,6 +145,10 @@ MACHINE_FEATURES = "apm usbgadget usbhost vfat ext2 alsa"
 # An append, so it survives Arago's plain assignment of the same variable.
 DISTRO_FEATURES_OPTED_OUT:append = " pulseaudio"
 
+# Descriptions of the GLib libraries for scripting languages.  Nothing on the
+# device reads them.
+DISTRO_FEATURES_OPTED_OUT:append = " gobject-introspection-data"
+
 # === Image output formats ===
 # Which formats an image is built in follows the boot medium, so each machine
 # assigns IMAGE_FSTYPES outright and no image recipe sets it.
