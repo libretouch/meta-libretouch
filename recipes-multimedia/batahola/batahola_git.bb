@@ -56,6 +56,11 @@ BATAHOLA_PLUGIN_CRATES ?= " \
 CARGO_DISABLE_BITBAKE_VENDORING = "1"
 do_compile[network] = "1"
 
+# The TLS library would gather its own randomness from the timing of the
+# processor before its first connection, which takes seconds on this one. The
+# kernel's, seeded by the hardware generator, is there from the start.
+export AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
+
 # cargo.bbclass passes --frozen, which is --locked *plus* --offline, so it
 # cannot coexist with fetching from crates.io.  --locked keeps the half that
 # matters here: Cargo.lock stays authoritative and the build fails rather than

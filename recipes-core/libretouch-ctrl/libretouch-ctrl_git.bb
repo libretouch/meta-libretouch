@@ -62,6 +62,11 @@ RUST_LICENSES_EXTRA = " \
 # --locked.
 CARGO_DISABLE_BITBAKE_VENDORING = "1"
 do_compile[network] = "1"
+
+# The TLS library would gather its own randomness from the timing of the
+# processor before its first connection, which takes seconds on this one. The
+# kernel's, seeded by the hardware generator, is there from the start.
+export AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
 CARGO_BUILD_FLAGS = "-v --locked --target ${RUST_HOST_SYS} ${BUILD_MODE} --manifest-path=${CARGO_MANIFEST_PATH}"
 
 # This workspace also sets strip = "symbols" in [profile.release]; see the
