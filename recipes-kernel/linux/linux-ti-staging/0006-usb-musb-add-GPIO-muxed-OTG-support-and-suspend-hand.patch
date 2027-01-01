@@ -7,13 +7,9 @@ Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
 
 Upstream-Status: Pending
 ---
- .../devicetree/bindings/usb/am33xx-usb.txt    |  12 +
- drivers/usb/musb/musb_core.c                  |   3 +
- drivers/usb/musb/musb_dsps.c                  | 212 +++++++++++++++++-
- 3 files changed, 225 insertions(+), 2 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/usb/am33xx-usb.txt b/Documentation/devicetree/bindings/usb/am33xx-usb.txt
-index 654ffc62d013..2d99e924f9d2 100644
+index 654ffc6..2d99e92 100644
 --- a/Documentation/devicetree/bindings/usb/am33xx-usb.txt
 +++ b/Documentation/devicetree/bindings/usb/am33xx-usb.txt
 @@ -47,6 +47,18 @@ USB
@@ -36,7 +32,7 @@ index 654ffc62d013..2d99e924f9d2 100644
  The controller should have an "usb" alias numbered properly in the alias
  node.
 diff --git a/drivers/usb/musb/musb_core.c b/drivers/usb/musb/musb_core.c
-index c7234b236971..1a82dbf5591f 100644
+index c7234b2..1a82dbf 100644
 --- a/drivers/usb/musb/musb_core.c
 +++ b/drivers/usb/musb/musb_core.c
 @@ -1222,6 +1222,7 @@ void musb_start(struct musb *musb)
@@ -64,7 +60,7 @@ index c7234b236971..1a82dbf5591f 100644
  	return (status == 0) ? n : status;
  }
 diff --git a/drivers/usb/musb/musb_dsps.c b/drivers/usb/musb/musb_dsps.c
-index a08ce96c08d3..087d4c43d05c 100644
+index a08ce96..a97006a 100644
 --- a/drivers/usb/musb/musb_dsps.c
 +++ b/drivers/usb/musb/musb_dsps.c
 @@ -25,6 +25,8 @@
@@ -114,7 +110,44 @@ index a08ce96c08d3..087d4c43d05c 100644
  static const struct debugfs_reg32 dsps_musb_regs[] = {
  	{ "revision",		0x00 },
  	{ "control",		0x14 },
-@@ -422,6 +446,8 @@ static int dsps_musb_dbg_init(struct musb *musb, struct dsps_glue *glue)
+@@ -204,6 +228,18 @@ static void dsps_musb_disable(struct musb *musb)
+ 	timer_delete_sync(&musb->dev_timer);
+ }
+ 
++/*
++ * A port whose role comes from id-gpios is no OTG port that has to look for its
++ * role: while the line asks for host mode, it is a host. Polling as OTG would
++ * switch VBUS off and on every poll_timeout, which is too short for devices
++ * that take longer than that to connect.
++ */
++static bool dsps_is_host_port(struct musb *musb, struct dsps_glue *glue)
++{
++	return musb->port_mode == MUSB_HOST ||
++	       (glue->id_gpiod && glue->status == MUSB_ID_GROUND);
++}
++
+ /* Caller must take musb->lock */
+ static int dsps_check_status(struct musb *musb, void *unused)
+ {
+@@ -227,7 +263,7 @@ static int dsps_check_status(struct musb *musb, void *unused)
+ 
+ 	switch (musb->xceiv->otg->state) {
+ 	case OTG_STATE_A_WAIT_VRISE:
+-		if (musb->port_mode == MUSB_HOST) {
++		if (dsps_is_host_port(musb, glue)) {
+ 			musb->xceiv->otg->state = OTG_STATE_A_WAIT_BCON;
+ 			dsps_mod_timer_optional(glue);
+ 			break;
+@@ -236,7 +272,7 @@ static int dsps_check_status(struct musb *musb, void *unused)
+ 
+ 	case OTG_STATE_A_WAIT_BCON:
+ 		/* keep VBUS on for host-only mode */
+-		if (musb->port_mode == MUSB_HOST) {
++		if (dsps_is_host_port(musb, glue)) {
+ 			dsps_mod_timer_optional(glue);
+ 			break;
+ 		}
+@@ -422,6 +458,8 @@ static int dsps_musb_dbg_init(struct musb *musb, struct dsps_glue *glue)
  	return 0;
  }
  
@@ -123,7 +156,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  static int dsps_musb_init(struct musb *musb)
  {
  	struct device *dev = musb->controller;
-@@ -469,6 +495,20 @@ static int dsps_musb_init(struct musb *musb)
+@@ -469,6 +507,20 @@ static int dsps_musb_init(struct musb *musb)
  	/* Reset the musb */
  	musb_writel(reg_base, wrp->control, (1 << wrp->reset));
  
@@ -144,7 +177,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  	musb->isr = dsps_interrupt;
  
  	/* reset the otgdisable bit, needed for host mode to work */
-@@ -554,6 +594,120 @@ static int dsps_musb_set_mode(struct musb *musb, u8 mode)
+@@ -554,6 +606,120 @@ static int dsps_musb_set_mode(struct musb *musb, u8 mode)
  	return 0;
  }
  
@@ -265,7 +298,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  static bool dsps_sw_babble_control(struct musb *musb)
  {
  	u8 babble_ctl;
-@@ -690,7 +844,7 @@ static void dsps_dma_controller_resume(struct dsps_glue *glue) {}
+@@ -690,7 +856,7 @@ static void dsps_dma_controller_resume(struct dsps_glue *glue) {}
  #endif /* CONFIG_USB_TI_CPPI41_DMA */
  
  static struct musb_platform_ops dsps_ops = {
@@ -274,7 +307,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  	.init		= dsps_musb_init,
  	.exit		= dsps_musb_exit,
  
-@@ -704,6 +858,7 @@ static struct musb_platform_ops dsps_ops = {
+@@ -704,6 +870,7 @@ static struct musb_platform_ops dsps_ops = {
  	.set_mode	= dsps_musb_set_mode,
  	.recover	= dsps_musb_recover,
  	.clear_ep_rxintr = dsps_musb_clear_ep_rxintr,
@@ -282,7 +315,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  };
  
  static u64 musb_dmamask = DMA_BIT_MASK(32);
-@@ -866,7 +1021,8 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -866,7 +1033,8 @@ static int dsps_probe(struct platform_device *pdev)
  	const struct of_device_id *match;
  	const struct dsps_musb_wrapper *wrp;
  	struct dsps_glue *glue;
@@ -292,7 +325,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  
  	if (!strcmp(pdev->name, "musb-hdrc"))
  		return -ENODEV;
-@@ -894,6 +1050,32 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -894,6 +1062,32 @@ static int dsps_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, glue);
  	pm_runtime_enable(&pdev->dev);
@@ -325,7 +358,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  	ret = dsps_create_musb_pdev(glue, pdev);
  	if (ret)
  		goto err;
-@@ -904,6 +1086,25 @@ static int dsps_probe(struct platform_device *pdev)
+@@ -904,6 +1098,25 @@ static int dsps_probe(struct platform_device *pdev)
  			goto unregister_pdev;
  	}
  
@@ -351,7 +384,7 @@ index a08ce96c08d3..087d4c43d05c 100644
  	return 0;
  
  unregister_pdev:
-@@ -918,6 +1119,13 @@ static void dsps_remove(struct platform_device *pdev)
+@@ -918,6 +1131,13 @@ static void dsps_remove(struct platform_device *pdev)
  {
  	struct dsps_glue *glue = platform_get_drvdata(pdev);
  
