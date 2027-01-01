@@ -98,6 +98,14 @@ handover_modules() {
     echo "Kernel modules handed over to the rootfs."
 }
 
+# The kernel resets the board when nothing has opened the watchdog after a
+# minute.  That is right for a start that got stuck, but not for somebody
+# working in the rescue shell.
+rescue_shell() {
+    ( while :; do echo; sleep 10; done > /dev/watchdog ) &
+    exec /bin/sh
+}
+
 # Mount essential filesystems
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
@@ -265,14 +273,14 @@ if [ -z "$ROOT_SOURCE" ]; then
     echo "Available block devices:"
     ls -la /dev/sd* 2>/dev/null || echo "  (none)"
     ls -la /dev/mmcblk* 2>/dev/null || echo "  (none)"
-    exec /bin/sh
+    rescue_shell
 fi
 
 # Verify rootfs has an init
 if [ ! -x /rootfs/sbin/init ] && [ ! -x /rootfs/init ]; then
     echo "ERROR: No init found on mounted rootfs ($ROOT_SOURCE)!"
     ls -la /rootfs/sbin/init /rootfs/init 2>/dev/null || true
-    exec /bin/sh
+    rescue_shell
 fi
 
 if [ -f /etc/modules-handover ]; then

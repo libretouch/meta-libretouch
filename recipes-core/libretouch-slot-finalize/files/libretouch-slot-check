@@ -1,0 +1,71 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Commit a new system once it has worked for a while, or restart into the
+# previous one if it does not get there.  Does nothing in a system that has
+# been committed before.
+
+# Seconds without a problem before the system is committed, seconds after
+# which it is given up, and seconds between two checks.
+GOOD=${SLOT_CHECK_GOOD:-120}
+LIMIT=${SLOT_CHECK_LIMIT:-600}
+INTERVAL=${SLOT_CHECK_INTERVAL:-10}
+
+uptime_seconds() {
+    read -r now _ < /proc/uptime
+    echo "${now%.*}"
+}
+
+property() {
+    busctl --timeout=5 get-property "$@" 2>/dev/null
+}
+
+# Prints what is wrong, or nothing.  Whether there is a network address is not
+# checked: a router that is off must not undo an update.
+problem() {
+    failed=$(systemctl list-units --state=failed --plain --no-legend | cut -d ' ' -f 1)
+    [ -z "$failed" ] || { echo "failed:" $failed; return; }
+    [ -n "$(property org.batahola.Daemon /org/batahola/Daemon org.batahola.Control1 Status)" ] ||
+        { echo "the playback daemon does not answer"; return; }
+    [ -n "$(property org.libretouch.Control /org/libretouch/Control org.libretouch.Control1 Mode)" ] ||
+        { echo "the control service does not answer"; return; }
+    XDG_RUNTIME_DIR=/run/pipewire wpctl status 2>/dev/null |
+        sed -n '/Sinks:/,/Sources:/p' | grep -q 'vol:' ||
+        { echo "there is no sound output"; return; }
+    wget -q -T 5 --no-check-certificate -O /dev/null https://127.0.0.1/ 2>/dev/null ||
+        { echo "the web page does not answer"; return; }
+    ls -d /sys/class/net/*/phy80211 >/dev/null 2>&1 ||
+        { echo "there is no Wi-Fi interface"; return; }
+}
+
+state=$(libretouch-slot-finalize state) || exit 1
+[ "$state" != committed ] || exit 0
+echo "new system; it is committed after $GOOD s without a problem"
+
+good_since=
+last=
+while :; do
+    now=$(uptime_seconds)
+    problem=$(problem)
+    if [ -z "$problem" ]; then
+        [ -n "$good_since" ] || { good_since=$now; echo "everything works"; }
+        if [ $((now - good_since)) -ge "$GOOD" ]; then
+            libretouch-slot-finalize commit || exit 1
+            echo "committed"
+            exit 0
+        fi
+    else
+        good_since=
+        [ "$problem" = "$last" ] || echo "not yet: $problem"
+        # Music that plays is worth more than a perfect system: wait for the
+        # end of it.
+        if [ "$now" -ge "$LIMIT" ] && [ "$state" = trial ] &&
+            [ "$(property org.batahola.Daemon /org/batahola/Daemon org.batahola.Control1 Status)" != "y 1" ]; then
+            echo "giving up after $now s; restarting into the previous system"
+            systemctl reboot
+            exit 0
+        fi
+    fi
+    last=$problem
+    sleep "$INTERVAL"
+done

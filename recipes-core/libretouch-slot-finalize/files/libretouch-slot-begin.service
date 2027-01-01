@@ -1,0 +1,13 @@
+[Unit]
+Description=Let a reset lead back to the previous system until this one has proved to work
+# As early as possible: until this has run, a reset starts the new system again.
+DefaultDependencies=no
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/libretouch-slot-finalize begin
+
+[Install]
+WantedBy=sysinit.target

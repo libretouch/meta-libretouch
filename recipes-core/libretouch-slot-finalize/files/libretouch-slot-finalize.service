@@ -1,10 +1,11 @@
 [Unit]
-Description=Commit a successful boot on the device's Ping/Pong NAND layout
-After=local-fs.target
+Description=Commit a new system once it has proved to work
+After=libretouch-slot-begin.service
 
 [Service]
-Type=oneshot
-ExecStart=/usr/sbin/libretouch-slot-finalize
+# Not oneshot: the check takes minutes, and the start must not wait for it.
+Type=exec
+ExecStart=/usr/libexec/libretouch/libretouch-slot-check
 Restart=on-failure
 RestartSec=10s
 

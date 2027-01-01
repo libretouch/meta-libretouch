@@ -373,6 +373,9 @@ CONFIG_TI_SOC_THERMAL=y
 CONFIG_WATCHDOG=y
 CONFIG_WATCHDOG_CORE=y
 CONFIG_WATCHDOG_NOWAYOUT=y
+# The kernel feeds the watchdog until systemd takes over, but not for longer
+# than this many seconds: a start that gets stuck before that ends in a reset.
+CONFIG_WATCHDOG_OPEN_TIMEOUT=60
 CONFIG_OMAP_WATCHDOG=y
 CONFIG_DAVINCI_WATCHDOG=m
 # Treat an oops as fatal and retain its console output long enough for pstore.
@@ -552,5 +555,7 @@ CONFIG_DEBUG_FS=y
 # systemd asks the console for its type and size at boot and waits about a
 # second for the answer, which a serial port with nothing attached never gives.
 # The bootloader's command line cannot be changed, so add the answers here.
-CONFIG_CMDLINE="systemd.tty.term.console=vt220 systemd.tty.rows.console=24 systemd.tty.columns.console=80"
+# omap_wdt.early_enable starts the watchdog with its driver rather than with
+# systemd, so that a kernel which hangs in between is reset.
+CONFIG_CMDLINE="omap_wdt.early_enable=1 systemd.tty.term.console=vt220 systemd.tty.rows.console=24 systemd.tty.columns.console=80"
 CONFIG_CMDLINE_EXTEND=y

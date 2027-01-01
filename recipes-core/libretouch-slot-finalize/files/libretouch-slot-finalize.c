@@ -1,6 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Commit a successful boot by updating the kernel-slot signatures.
+ * Try and commit a newly written slot by updating the kernel-slot signatures.
+ *
+ * The bootloader starts a slot marked "Linxt" at every reset and never changes
+ * the mark.  So a new system first takes its own mark back ("begin"), which
+ * makes every reset lead to the previous system, and commits itself once it is
+ * known to work:
+ *
+ *                       running slot   other slot   next reset starts
+ *   written by an update   Linxt         Linux       the new system
+ *   begin                  Linub         Linux       the previous system
+ *   commit                 Linux         Linpv       the new system
  *
  * This tool is intentionally limited to the Ping/Pong MTD layout. It discovers
  * partitions through /proc/mtd, identifies the running rootfs through
@@ -30,6 +40,7 @@
 #define SIG_LINUX "Linux"
 #define SIG_NEXT "Linxt"
 #define SIG_PREVIOUS "Linpv"
+#define SIG_TRIAL "Linub"
 
 enum slot_id {
 	SLOT_UNKNOWN = -1,
@@ -452,17 +463,44 @@ static int signature_is(const struct slot_block *slot, const char *signature)
 		       SLOT_SIGNATURE_SIZE);
 }
 
+/* Commit the running slot.  Always write Ping before Pong: that order stays
+ * power-safe if the sequence is interrupted between the two writes. */
+static int commit(struct slot_block *ping, struct slot_block *pong,
+		  enum slot_id current)
+{
+	if (current == SLOT_PING) {
+		if (write_slot(ping, SIG_LINUX))
+			return -1;
+		if (signature_is(pong, SIG_LINUX) &&
+		    write_slot(pong, SIG_PREVIOUS))
+			return -1;
+	} else {
+		if (signature_is(ping, SIG_LINUX) &&
+		    write_slot(ping, SIG_PREVIOUS))
+			return -1;
+		if (write_slot(pong, SIG_LINUX))
+			return -1;
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
+	const char *command = argc == 2 ? argv[1] : "";
 	struct slot_layout layout;
 	struct slot_block ping = { 0 };
 	struct slot_block pong = { 0 };
+	struct slot_block *running;
+	struct slot_block *other;
 	enum slot_id current;
 	int have_layout;
+	int committed;
+	int trial;
 	int result = EXIT_FAILURE;
 
-	if (argc != 1) {
-		fprintf(stderr, "usage: %s\n", argv[0]);
+	if (strcmp(command, "begin") && strcmp(command, "commit") &&
+	    strcmp(command, "state")) {
+		fprintf(stderr, "usage: %s begin|commit|state\n", argv[0]);
 		return EXIT_FAILURE;
 	}
 
@@ -472,14 +510,10 @@ int main(int argc, char **argv)
 		perror("cannot inspect /proc/mtd");
 		return EXIT_FAILURE;
 	}
-	if (!have_layout) {
-		printf("Ping/Pong MTD layout is not present; nothing to do\n");
-		return EXIT_SUCCESS;
-	}
-
-	current = running_slot(&layout);
+	current = have_layout ? running_slot(&layout) : SLOT_UNKNOWN;
 	if (current == SLOT_UNKNOWN) {
-		printf("not running from a Ping/Pong rootfs; nothing to do\n");
+		/* Not started from flash: there is nothing to try or commit. */
+		printf("committed\n");
 		return EXIT_SUCCESS;
 	}
 
@@ -491,35 +525,30 @@ int main(int argc, char **argv)
 		perror("cannot read Pong kernel slot");
 		goto out;
 	}
+	running = current == SLOT_PING ? &ping : &pong;
+	other = current == SLOT_PING ? &pong : &ping;
 
-	printf("running=%s Ping=%.5s Pong=%.5s\n",
-	       current == SLOT_PING ? "Ping" : "Pong",
-	       ping.data + UIMAGE_NAME_OFFSET, pong.data + UIMAGE_NAME_OFFSET);
+	/* A slot marked as the previous one was started by hand from the
+	 * bootloader.  That is no reason to make it the current one. */
+	committed = signature_is(running, SIG_LINUX) ||
+		    (signature_is(running, SIG_PREVIOUS) &&
+		     signature_is(other, SIG_LINUX));
+	/* Only with the other slot marked "Linux" does a reset lead there. */
+	trial = signature_is(running, SIG_TRIAL) &&
+		signature_is(other, SIG_LINUX);
 
-	if ((current == SLOT_PING && !signature_is(&ping, SIG_NEXT)) ||
-	    (current == SLOT_PONG && !signature_is(&pong, SIG_NEXT))) {
-		printf("running slot is already committed; nothing to do\n");
-		result = EXIT_SUCCESS;
-		goto out;
-	}
-
-	/* Always write Ping before Pong: that order stays power-safe if the
-	 * sequence is interrupted between the two writes. */
-	if (current == SLOT_PING) {
-		if (write_slot(&ping, SIG_LINUX))
+	if (!strcmp(command, "begin")) {
+		if (signature_is(running, SIG_NEXT) &&
+		    signature_is(other, SIG_LINUX) &&
+		    write_slot(running, SIG_TRIAL))
 			goto out;
-		if (signature_is(&pong, SIG_LINUX) &&
-		    write_slot(&pong, SIG_PREVIOUS))
+	} else if (!strcmp(command, "commit")) {
+		if (!committed && commit(&ping, &pong, current))
 			goto out;
 	} else {
-		if (signature_is(&ping, SIG_LINUX) &&
-		    write_slot(&ping, SIG_PREVIOUS))
-			goto out;
-		if (write_slot(&pong, SIG_LINUX))
-			goto out;
+		printf("%s\n", committed ? "committed" :
+				trial ? "trial" : "uncommitted");
 	}
-
-	printf("slot commit complete\n");
 	result = EXIT_SUCCESS;
 out:
 	free(ping.data);
