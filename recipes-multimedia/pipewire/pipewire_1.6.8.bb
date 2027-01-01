@@ -30,6 +30,7 @@ SRC_URI += "file://0003-bluez5-media-source-read-the-timer-without-a-transport.p
 SRC_URI += "file://0004-bluez5-media-source-stop-reading-a-closed-connection.patch"
 SRC_URI += "file://0005-bluez5-cancel-registrations-with-their-adapter.patch"
 SRC_URI += "file://0006-bluez5-aptx-get-back-in-step-after-a-lost-packet.patch"
+SRC_URI += "file://0007-bluez5-iso-place-packets-by-their-sequence-number.patch"
 
 inherit meson pkgconfig systemd gettext useradd
 

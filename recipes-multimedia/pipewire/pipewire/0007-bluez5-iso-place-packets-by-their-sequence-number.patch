@@ -1,0 +1,118 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] bluez5: iso: place packets by their sequence number
+
+The position of an LE Audio packet in time was counted up with each packet,
+and guessed anew from the arrival time when a packet was more than one
+interval off. With a USB controller, packets were seen to arrive up to 30 ms
+late and then several at once, without any being lost. Each time, the stream
+was shifted by one packet, and the rate matching sped up by more than 3 % to
+make up for it, heard as a constantly changing pitch.
+
+The kernel provides the sequence numbers of the packets. Follow them, and
+only guess when there are none or the arrival time is far off.
+
+Upstream-Status: Pending
+---
+diff -ru a/spa/plugins/bluez5/iso-io.c b/spa/plugins/bluez5/iso-io.c
+--- a/spa/plugins/bluez5/iso-io.c	2026-12-31 22:16:44.054440872 +0000
++++ b/spa/plugins/bluez5/iso-io.c	2026-12-31 22:16:44.077157118 +0000
+@@ -38,6 +38,9 @@
+ #define CLOCK_SYNC_AVG_PERIOD		(500 * SPA_NSEC_PER_MSEC)
+ #define CLOCK_SYNC_RATE_DIFF_MAX	0.005
+ 
++/* With sequence numbers, how many packets late or early is only jitter */
++#define RX_SEQNUM_MAX_JITTER		5
++
+ #define ISO_BUFFERING_AVG_PERIOD	(50 * SPA_NSEC_PER_MSEC)
+ #define ISO_BUFFERING_RATE_DIFF_MAX	0.05
+ 
+@@ -100,6 +103,9 @@
+ 	/** Stream packet sequence number, relative to group::rx_sync */
+ 	int64_t rx_pos;
+ 
++	/** Sequence number of the last packet received, or -1 */
++	int rx_seqnum;
++
+ 	/** Current graph clock position */
+ 	uint64_t position;
+ };
+@@ -834,6 +840,7 @@
+ 	spa_zero(sync->dll);
+ 
+ 	stream->source_buf = buffer;
++	stream->rx_seqnum = -1;
+ 	if (buffer) {
+ 		/* Take over buffer overrun handling */
+ 		buffer->no_overrun_drop = true;
+@@ -882,6 +889,10 @@
+  * is zero on average across different streams. If stream's rx_pos appears to be out of
+  * sync, it is resynchronized to a new position.
+  *
++ * If the kernel provides sequence numbers, rx_pos follows them. A packet that arrives
++ * late then keeps its position, instead of shifting the stream by one packet, which the
++ * rate matching would have to make up for audibly.
++ *
+  * The logical SDU timestamps for different streams are aligned and occur at equal
+  * intervals, but the RX timestamp `now` we actually get here is a software timestamp
+  * indicating when packet was received by kernel. In practice, they are not equally spaced
+@@ -907,14 +918,15 @@
+  *
+  * Must be called from data thread.
+  */
+-int64_t spa_bt_iso_io_recv(struct spa_bt_iso_io *this, int64_t now)
++int64_t spa_bt_iso_io_recv(struct spa_bt_iso_io *this, int64_t now, int seqnum)
+ {
+ 	struct stream *stream = SPA_CONTAINER_OF(this, struct stream, this);
+ 	struct group *group = stream->group;
+ 	struct clock_sync *sync = &group->rx_sync;
+ 	struct stream *s;
+ 	bool resync = false;
+-	int64_t err, t;
++	int64_t err, t, max_err = group->duration_rx;
++	uint16_t step = 1;
+ 
+ 	spa_assert(stream->source_buf);
+ 
+@@ -923,11 +935,17 @@
+ 		spa_bt_rate_control_init(&sync->dll, 0);
+ 	}
+ 
+-	stream->rx_pos++;
++	if (seqnum >= 0 && stream->rx_seqnum >= 0) {
++		step = seqnum - stream->rx_seqnum;
++		max_err *= RX_SEQNUM_MAX_JITTER;
++	}
++	stream->rx_seqnum = seqnum;
++
++	stream->rx_pos += step;
+ 	t = sync->base_time + group->duration_rx * stream->rx_pos;
+ 	err = now - t;
+ 
+-	if (SPA_ABS(err) > group->duration_rx) {
++	if (SPA_ABS(err) > max_err) {
+ 		resync = true;
+ 		spa_log_debug(group->log, "%p: ISO rx-resync large group:%u fd:%d",
+ 				group, group->id, stream->fd);
+diff -ru a/spa/plugins/bluez5/iso-io.h b/spa/plugins/bluez5/iso-io.h
+--- a/spa/plugins/bluez5/iso-io.h	2026-12-31 22:16:44.054524685 +0000
++++ b/spa/plugins/bluez5/iso-io.h	2026-12-31 22:16:44.076200417 +0000
+@@ -54,6 +54,6 @@
+ void spa_bt_iso_io_set_source_buffer(struct spa_bt_iso_io *io, struct spa_bt_decode_buffer *buffer);
+ int32_t spa_bt_iso_io_get_source_target_latency(struct spa_bt_iso_io *io);
+ void spa_bt_iso_io_check_rx_sync(struct spa_bt_iso_io *io, uint64_t position);
+-int64_t spa_bt_iso_io_recv(struct spa_bt_iso_io *io, int64_t now);
++int64_t spa_bt_iso_io_recv(struct spa_bt_iso_io *io, int64_t now, int seqnum);
+ 
+ #endif
+diff -ru a/spa/plugins/bluez5/media-source.c b/spa/plugins/bluez5/media-source.c
+--- a/spa/plugins/bluez5/media-source.c	2026-12-31 22:16:44.054616101 +0000
++++ b/spa/plugins/bluez5/media-source.c	2026-12-31 22:16:44.076625804 +0000
+@@ -662,7 +662,7 @@
+ 	spa_log_trace(this->log, "%p: read socket data size:%d", this, src_size);
+ 
+ 	if (this->transport->iso_io)
+-		now = spa_bt_iso_io_recv(this->transport->iso_io, now);
++		now = spa_bt_iso_io_recv(this->transport->iso_io, now, pkt_seqnum);
+ 
+ 	do {
+ 		int32_t consumed;
