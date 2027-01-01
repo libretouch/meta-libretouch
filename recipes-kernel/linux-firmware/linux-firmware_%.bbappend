@@ -38,3 +38,19 @@ do_install:append() {
             "${D}${nonarch_base_libdir}/firmware/ti-connectivity/wl18xx-conf.bin"
     fi
 }
+
+# Bluetooth sticks that can do LE Audio. The packages of these vendors hold the
+# firmware of their Wi-Fi parts too, which is many times the size.
+PACKAGES =+ "${PN}-libretouch-bluetooth-usb"
+SUMMARY:${PN}-libretouch-bluetooth-usb = "Firmware of USB Bluetooth controllers from Realtek and MediaTek"
+LICENSE:${PN}-libretouch-bluetooth-usb = "Firmware-rtlwifi_firmware & Firmware-mediatek"
+FILES:${PN}-libretouch-bluetooth-usb = " \
+    ${nonarch_base_libdir}/firmware/rtl_bt/rtl8761*u* \
+    ${nonarch_base_libdir}/firmware/rtl_bt/rtl8851bu* \
+    ${nonarch_base_libdir}/firmware/rtl_bt/rtl8852*u* \
+    ${nonarch_base_libdir}/firmware/rtl_bt/rtl8922au* \
+    ${nonarch_base_libdir}/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin* \
+    ${nonarch_base_libdir}/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin* \
+    ${nonarch_base_libdir}/firmware/mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin* \
+"
+RDEPENDS:${PN}-libretouch-bluetooth-usb = "${PN}-rtl-license ${PN}-mediatek-license"

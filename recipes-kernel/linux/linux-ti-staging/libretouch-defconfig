@@ -200,6 +200,12 @@ CONFIG_BT_HCIUART=m
 # uart2: bluetooth { compatible = "ti,wl1835-st"; }.  Only hci_ll.c matches that
 # compatible, and it is linked into hci_uart solely under BT_HCIUART_LL.
 CONFIG_BT_HCIUART_LL=y
+# A stick in the USB-A socket can replace the onboard radio, which is too old
+# for LE Audio. These two vendors make sticks that can do it.
+CONFIG_BT_HCIBTUSB=m
+CONFIG_BT_HCIBTUSB_RTL=y
+CONFIG_BT_HCIBTUSB_MTK=y
+# CONFIG_BT_HCIBTUSB_BCM is not set
 CONFIG_CFG80211=m
 CONFIG_MAC80211=m
 CONFIG_PAGE_POOL_STATS=y

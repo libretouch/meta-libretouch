@@ -20,6 +20,7 @@ SRC_URI = " \
     file://libretouch-bluetoothd \
     file://libretouch-bluetooth-power \
     file://10-libretouch-controller.conf \
+    file://70-libretouch-bluetooth.rules \
 "
 
 S = "${UNPACKDIR}"
@@ -46,6 +47,10 @@ do_install() {
     install -d ${D}${systemd_system_unitdir}/bluetooth.service.d
     install -m 0644 ${UNPACKDIR}/10-libretouch-controller.conf \
         ${D}${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf
+    install -d ${D}${nonarch_base_libdir}/udev/rules.d
+    sed 's,@BINDIR@,${base_bindir},' ${UNPACKDIR}/70-libretouch-bluetooth.rules \
+        > ${D}${nonarch_base_libdir}/udev/rules.d/70-libretouch-bluetooth.rules
+    chmod 0644 ${D}${nonarch_base_libdir}/udev/rules.d/70-libretouch-bluetooth.rules
 }
 
 FILES:${PN} = " \
@@ -54,6 +59,7 @@ FILES:${PN} = " \
     ${libexecdir}/libretouch-bluetoothd \
     ${libexecdir}/libretouch-bluetooth-power \
     ${systemd_system_unitdir}/bluetooth.service.d/10-libretouch-controller.conf \
+    ${nonarch_base_libdir}/udev/rules.d/70-libretouch-bluetooth.rules \
 "
 
 CONFFILES:${PN} = " \

@@ -147,6 +147,7 @@ IMAGE_INSTALL += " \
 	libretouch-ubihealthd \
 	packagegroup-base-bluetooth \
 	packagegroup-base-wifi \
+	linux-firmware-libretouch-bluetooth-usb \
 "
 
 # Several drivers (sound, wireless/BT, USB ethernet gadgets) were switched

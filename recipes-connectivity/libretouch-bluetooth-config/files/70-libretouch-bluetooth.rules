@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The controller is selected when bluetoothd starts. A stick that is plugged in
+# or pulled out later, or that is only found after that, needs a new selection.
+# Connections are in this subsystem too, with a colon in their name.
+SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]", DEVPATH=="*/usb[0-9]*", ACTION=="add|remove", \
+    RUN+="@BINDIR@/systemctl --no-block try-restart bluetooth.service"

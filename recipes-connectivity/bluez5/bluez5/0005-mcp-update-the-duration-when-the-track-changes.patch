@@ -1,0 +1,44 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] mcp: update the duration when the track changes
+
+media_player_set_duration() ignores a duration when one greater than zero is
+already set. For AVRCP that is fine, as the metadata is cleared when the track
+changes. For MCP it is not, so the duration of the first track after
+connecting stayed for all following ones, although the media player notified
+the right ones.
+
+Set the duration the same way as the title.
+
+Upstream-Status: Pending
+---
+diff -ru a/profiles/audio/mcp.c b/profiles/audio/mcp.c
+--- a/profiles/audio/mcp.c	2027-01-01 00:00:09.647522299 +0000
++++ b/profiles/audio/mcp.c	2027-01-01 00:00:09.669039996 +0000
+@@ -162,16 +162,21 @@
+ static void remote_track_duration(void *data, int32_t duration_centisec)
+ {
+ 	struct remote_player *remote = data;
++	char value[16];
++	int len;
+ 
+-	if (duration_centisec == BT_MCS_POSITION_UNAVAILABLE) {
+-		media_player_set_duration(remote->mp, 0);
+-		return;
+-	}
+-
++	/* Also covers BT_MCS_POSITION_UNAVAILABLE */
+ 	if (duration_centisec < 0)
+ 		duration_centisec = 0;
+ 
+-	media_player_set_duration(remote->mp, duration_centisec * 10);
++	len = snprintf(value, sizeof(value), "%u",
++					(uint32_t) duration_centisec * 10);
++
++	/* Not media_player_set_duration(): it keeps a duration that is already
++	 * set, and the metadata is not cleared when the track changes.
++	 */
++	media_player_set_metadata(remote->mp, NULL, "Duration", value, len);
++	media_player_metadata_changed(remote->mp);
+ }
+ 
+ static void remote_track_position(void *data, int32_t position_centisec)

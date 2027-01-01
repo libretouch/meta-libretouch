@@ -1,0 +1,122 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] player: allow to set the position of MCP players
+
+The Media Control Service has a writable track position, and the client can
+write it already, but there was no way to ask for that.
+
+Upstream-Status: Pending
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+--- a/doc/org.bluez.MediaPlayer.rst
++++ b/doc/org.bluez.MediaPlayer.rst
+@@ -239,11 +239,14 @@
+ :"reverse-seek":
+ :"error":
+ 
+-uint32 Position [readonly]
+-``````````````````````````
++uint32 Position [readwrite]
++```````````````````````````
+ 
+ Playback position in milliseconds.
+ 
++Setting it moves playback to that position, which is only supported by players
++of the Media Control Profile.
++
+ Changing the position may generate additional events that will be sent to the
+ remote device. When position is 0 it means the track is starting and when it's
+ greater than or equal to track's duration the track has ended.
+--- a/profiles/audio/mcp.c
++++ b/profiles/audio/mcp.c
+@@ -268,6 +268,19 @@
+ 	.destroy = remote_destroy,
+ };
+ 
++static int remote_mp_set_position(struct media_player *mp, uint32_t position,
++							void *user_data)
++{
++	struct remote_player *remote = user_data;
++
++	/* In units of 0.01 seconds */
++	if (!bt_mcp_set_track_position(remote->mcp, remote->ccid,
++							position / 10))
++		return -EIO;
++
++	return 0;
++}
++
+ static int remote_mp_play(struct media_player *mp, void *user_data)
+ {
+ 	struct remote_player *remote = user_data;
+@@ -379,6 +392,7 @@
+ }
+ 
+ static const struct media_player_callback remote_mp_cb = {
++	.set_position	= remote_mp_set_position,
+ 	.play		= remote_mp_play,
+ 	.pause		= remote_mp_pause,
+ 	.stop		= remote_mp_stop,
+--- a/profiles/audio/player.c
++++ b/profiles/audio/player.c
+@@ -166,6 +166,41 @@
+ 	return TRUE;
+ }
+ 
++static void set_position(const GDBusPropertyTable *property,
++			DBusMessageIter *iter, GDBusPendingPropertySet id,
++			void *data)
++{
++	struct media_player *mp = data;
++	struct player_callback *cb = mp->cb;
++	uint32_t position;
++	int err;
++
++	if (dbus_message_iter_get_arg_type(iter) != DBUS_TYPE_UINT32) {
++		g_dbus_pending_property_error(id,
++					ERROR_INTERFACE ".InvalidArguments",
++					"Invalid arguments in method call");
++		return;
++	}
++
++	if (!cb || !cb->cbs->set_position) {
++		g_dbus_pending_property_error(id,
++					ERROR_INTERFACE ".NotSupported",
++					"Operation is not supported");
++		return;
++	}
++
++	dbus_message_iter_get_basic(iter, &position);
++
++	err = cb->cbs->set_position(mp, position, cb->user_data);
++	if (err < 0) {
++		g_dbus_pending_property_error(id, ERROR_INTERFACE ".Failed",
++							strerror(-err));
++		return;
++	}
++
++	g_dbus_pending_property_success(id);
++}
++
+ static gboolean status_exists(const GDBusPropertyTable *property, void *data)
+ {
+ 	struct media_player *mp = data;
+@@ -790,7 +825,7 @@
+ 	{ "Name", "s", get_name, NULL, name_exists },
+ 	{ "Type", "s", get_type, NULL, type_exists },
+ 	{ "Subtype", "s", get_subtype, NULL, subtype_exists },
+-	{ "Position", "u", get_position, NULL, NULL },
++	{ "Position", "u", get_position, set_position, NULL },
+ 	{ "Status", "s", get_status, NULL, status_exists },
+ 	{ "Equalizer", "s", get_setting, set_setting, setting_exists },
+ 	{ "Repeat", "s", get_setting, set_setting, setting_exists },
+--- a/profiles/audio/player.h
++++ b/profiles/audio/player.h
+@@ -34,6 +34,8 @@
+ struct media_player_callback {
+ 	bool (*set_setting)(struct media_player *mp, const char *key,
+ 				const char *value, void *user_data);
++	int (*set_position)(struct media_player *mp, uint32_t position,
++							void *user_data);
+ 	int (*play)(struct media_player *mp, void *user_data);
+ 	int (*pause)(struct media_player *mp, void *user_data);
+ 	int (*stop)(struct media_player *mp, void *user_data);

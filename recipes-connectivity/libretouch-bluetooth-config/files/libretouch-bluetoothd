@@ -9,6 +9,15 @@ iso_socket_uuid=6fbaf188-05e0-496a-9885-d6ddfdb4e03e
 selected=
 le_audio=false
 
+# A controller has no features until its setup is done, which includes loading
+# its firmware. Give each one some time for that.
+tries=50
+while [ "$tries" -gt 0 ] &&
+        grep -qs '^LE: 00 00 00 00 00 00 00 00' /sys/kernel/debug/bluetooth/hci*/features; do
+    tries=$((tries - 1))
+    sleep 0.1
+done
+
 # A BAP sink is the CIS Peripheral. Test the controller feature itself rather
 # than its Core version: the Bluetooth 5.2 specification does not make every
 # isochronous role mandatory. The fourth LE feature octet's 0x20 bit is
