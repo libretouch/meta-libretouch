@@ -41,8 +41,8 @@ S = "${UNPACKDIR}/libretouch-ctrl"
 # publishes, by URL and checksum -- or, while developing, from a local
 # build of web/ (npm run build) named by LIBRETOUCH_WEB_DIR, which wins.
 # With neither, libretouch-http runs without the app; the API still works.
-LIBRETOUCH_WEB_TARBALL ??= "https://github.com/libretouch/libretouch-ctrl/releases/download/web-latest/libretouch-web-0.0.0%2Bgc48dae1650db.tar.gz"
-LIBRETOUCH_WEB_SHA256 ??= "8a4b7072c612047acbe3a2410a326955600daac56c1721f57106d18feb43b102"
+LIBRETOUCH_WEB_TARBALL ??= "https://github.com/libretouch/libretouch-ctrl/releases/download/web-latest/libretouch-web-0.0.0%2Bgb1ff4675b48f.tar.gz"
+LIBRETOUCH_WEB_SHA256 ??= "4f47fb28ff608fc776a08c4e7acb83ae3f35139454e21e14d70f92d3444c9b2c"
 LIBRETOUCH_WEB_DIR ??= ""
 SRC_URI += "${@'%s;name=web;subdir=web-dist' % d.getVar('LIBRETOUCH_WEB_TARBALL') if d.getVar('LIBRETOUCH_WEB_TARBALL') else ''}"
 SRC_URI[web.sha256sum] = "${LIBRETOUCH_WEB_SHA256}"
