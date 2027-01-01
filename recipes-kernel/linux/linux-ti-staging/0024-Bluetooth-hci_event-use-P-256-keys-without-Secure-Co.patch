@@ -1,0 +1,40 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Date: Fri, 1 Jan 2027 17:00:00 +0000
+Subject: [PATCH] Bluetooth: hci_event: use P-256 keys without Secure
+ Connections on BR/EDR
+
+A controller can support Secure Connections over LE, which the host does, and
+not over BR/EDR. Pairing over LE then still gives a link key for BR/EDR, by
+Cross-Transport Key Derivation, with the type of an authenticated P-256 key.
+
+conn_set_key() raises the security of a connection with such a key to level 4.
+That level takes AES-CCM, which this controller does not have on BR/EDR, so
+hci_conn_check_link_mode() ends every connection:
+
+  Bluetooth: hci0: Invalid security: Missing AES-CCM usage
+
+Use level 3 then, as for an authenticated key from pairing over BR/EDR.
+
+Upstream-Status: Pending
+Signed-off-by: Bernhard Seibold <mail@bernhard-seibold.de>
+---
+ net/bluetooth/hci_event.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+--- a/net/bluetooth/hci_event.c
++++ b/net/bluetooth/hci_event.c
+@@ -4584,7 +4584,13 @@
+ 		conn->pending_sec_level = BT_SECURITY_HIGH;
+ 		break;
+ 	case HCI_LK_AUTH_COMBINATION_P256:
+-		conn->pending_sec_level = BT_SECURITY_FIPS;
++		/* Level 4 takes AES-CCM. Without it on BR/EDR, such a key can
++		 * still come from pairing over LE.
++		 */
++		if (bredr_sc_enabled(conn->hdev))
++			conn->pending_sec_level = BT_SECURITY_FIPS;
++		else
++			conn->pending_sec_level = BT_SECURITY_HIGH;
+ 		break;
+ 	}
+ }

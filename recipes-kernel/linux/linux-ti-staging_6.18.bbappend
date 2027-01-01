@@ -24,6 +24,7 @@ SRC_URI += " \
     file://0021-ASoC-aic3256-write-consecutive-registers-in-one-go.patch \
     file://0022-Bluetooth-hci_ll-load-the-firmware-at-the-operational.patch \
     file://0023-ARM-dts-ti-keep-the-OLED-lit-while-the-kernel-starts.patch \
+    file://0024-Bluetooth-hci_event-use-P-256-keys-without-Secure-Co.patch \
 "
 # Kernel configuration for the libretouch machines is declared by the machine
 # confs: one shared baseline (LIBRETOUCH_KERNEL_DEFCONFIG) plus whatever

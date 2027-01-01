@@ -1,0 +1,29 @@
+From: Bernhard Seibold <mail@bernhard-seibold.de>
+Subject: [PATCH] device: accept connections over BR/EDR after pairing over LE
+
+A device that pairs over LE also gets a key for BR/EDR, by Cross-Transport Key
+Derivation. It stops being temporary at that point, and would be added to the
+accept list of the kernel if it were known to support BR/EDR. That is only found
+out a moment later, and nothing adds the device then. Unless the adapter is
+connectable for everybody, the device cannot connect over BR/EDR until bluetoothd
+is restarted.
+
+Add it when the support is found out.
+
+Upstream-Status: Pending
+---
+--- a/src/device.c
++++ b/src/device.c
+@@ -5245,6 +5245,12 @@
+ 	if (!device->bredr)
+ 		device->bredr = btd_bearer_new(device, BDADDR_BREDR);
+ 
++	/* btd_device_set_temporary() did not add a device that was only known
++	 * over LE, and without that it cannot connect.
++	 */
++	if (!device->temporary)
++		adapter_accept_list_add(device->adapter, device);
++
+ 	if (device->le)
+ 		g_dbus_emit_property_changed(dbus_conn, device->path,
+ 					DEVICE_INTERFACE, "PreferredBearer");

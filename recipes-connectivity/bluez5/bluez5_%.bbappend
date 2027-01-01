@@ -11,6 +11,7 @@ SRC_URI += " \
     file://0003-obexd-receive-packets-that-fit-one-L2CAP-PDU.patch \
     file://0004-player-allow-to-set-the-position-of-MCP-players.patch \
     file://0005-mcp-update-the-duration-when-the-track-changes.patch \
+    file://0006-device-accept-BR-EDR-after-pairing-over-LE.patch \
 "
 PACKAGECONFIG[obex-profiles] = "--enable-obex,--disable-obex"
 
